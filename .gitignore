@@ -1,0 +1,10 @@
+node_modules
+.next
+.pglite
+tsconfig.tsbuildinfo
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+uploads

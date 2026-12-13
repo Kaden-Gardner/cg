@@ -1,0 +1,241 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  MANAGER
+  CREW
+}
+
+enum Channel {
+  TRUCK
+  DOORDASH
+  UBER_EATS
+  GRUBHUB
+  OTHER
+}
+
+enum OrderStatus {
+  RECEIVED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum DeductWhen {
+  COMPLETED
+  PREPARING
+}
+
+enum RatioBasis {
+  NET
+  GROSS
+}
+
+enum AdjustmentReason {
+  RESTOCK
+  COUNT
+  WASTE
+  ORDER
+  CANCEL
+}
+
+model Employee {
+  id            String             @id @default(cuid())
+  employeeId    String             @unique
+  email         String             @unique
+  name          String
+  passwordHash  String
+  role          Role
+  active        Boolean            @default(true)
+  notifyEmail   Boolean            @default(false)
+  notifyPush    Boolean            @default(false)
+  createdAt     DateTime           @default(now())
+  pushes        PushSubscription[]
+  resets        PasswordReset[]
+  adjustments   InventoryAdjustment[]
+}
+
+model PasswordReset {
+  id         String    @id @default(cuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model PushSubscription {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  createdAt  DateTime @default(now())
+}
+
+model Settings {
+  id                 Int         @id @default(1)
+  salesTaxPercent    Decimal     @default(0) @db.Decimal(6, 3)
+  stockDeductOn      DeductWhen  @default(COMPLETED)
+  ratioBasis         RatioBasis  @default(NET)
+  timeZone           String      @default("America/Chicago")
+  doordashUrl        String      @default("")
+  uberEatsUrl        String      @default("")
+  grubhubUrl         String      @default("")
+  otherDeliveryName  String      @default("")
+  otherDeliveryUrl   String      @default("")
+}
+
+model ChannelFee {
+  channel             Channel @id
+  label               String
+  commissionPercent   Decimal @default(0) @db.Decimal(6, 3)
+  flatFeeCents        Int     @default(0)
+  processingPercent   Decimal @default(0) @db.Decimal(6, 3)
+  processingFlatCents Int     @default(0)
+}
+
+model Counter {
+  id    String @id
+  value Int
+}
+
+model MenuItem {
+  id                String       @id
+  name              String
+  category          String
+  description       String
+  priceCents        Int?
+  priceLabel        String
+  badge             String?
+  emoji             String       @default("🍽️")
+  sortOrder         Int          @default(0)
+  orderable         Boolean      @default(true)
+  bermuda           Boolean      @default(false)
+  featured          Boolean      @default(false)
+  doubleDeckerCents Int?
+  doubleDeckerNote  String?
+  paradiseCents     Int?
+  miniMealCents     Int?
+  baconAddonCents   Int?
+  baconIncluded     Boolean      @default(false)
+  meatMode          String?
+  pocketStyle       Boolean      @default(false)
+  chooseDrink       Boolean      @default(false)
+  drinkPrompt       String?
+  includedSide      String?
+  includedNotes     Json?
+  photoUrl          String?
+  active            Boolean      @default(true)
+  recipeLines       RecipeLine[]
+}
+
+model InventoryItem {
+  id                 String                @id @default(cuid())
+  name               String
+  unit               String
+  quantityOnHand     Decimal               @default(0) @db.Decimal(12, 3)
+  packSize           Decimal               @default(1) @db.Decimal(12, 3)
+  packPriceCents     Int                   @default(0)
+  unitCostCents      Decimal               @default(0) @db.Decimal(12, 4)
+  lowStockThreshold  Decimal               @default(0) @db.Decimal(12, 3)
+  active             Boolean               @default(true)
+  recipeLines        RecipeLine[]
+  adjustments        InventoryAdjustment[]
+  costHistory        InventoryCostHistory[]
+}
+
+model InventoryCostHistory {
+  id               String        @id @default(cuid())
+  inventoryItemId  String
+  inventoryItem    InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  packPriceCents   Int
+  packSize         Decimal       @db.Decimal(12, 3)
+  unitCostCents    Decimal       @db.Decimal(12, 4)
+  quantityAdded    Decimal       @db.Decimal(12, 3)
+  note             String        @default("")
+  createdAt        DateTime      @default(now())
+}
+
+model RecipeLine {
+  id               String        @id @default(cuid())
+  menuItemId       String
+  menuItem         MenuItem      @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  inventoryItemId  String
+  inventoryItem    InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  quantity         Decimal       @db.Decimal(12, 3)
+  optionKey        String        @default("base")
+
+  @@unique([menuItemId, inventoryItemId, optionKey])
+  @@index([menuItemId])
+}
+
+model InventoryAdjustment {
+  id               String           @id @default(cuid())
+  inventoryItemId  String
+  inventoryItem    InventoryItem    @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  employeeId       String?
+  employee         Employee?        @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  delta            Decimal          @db.Decimal(12, 3)
+  quantityAfter    Decimal          @db.Decimal(12, 3)
+  reason           AdjustmentReason
+  note             String           @default("")
+  orderId          String?
+  businessDate     String
+  createdAt        DateTime         @default(now())
+
+  @@index([businessDate])
+  @@index([orderId])
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  ticketNumber   Int         @unique
+  accessToken    String      @unique
+  customerName   String
+  phone          String?
+  pickupNote     String      @default("")
+  channel        Channel     @default(TRUCK)
+  source         String      @default("SITE")
+  status         OrderStatus @default(RECEIVED)
+  orderCount     Int         @default(1)
+  grossCents     Int
+  taxCents       Int
+  feeCents       Int
+  netCents       Int
+  costCents      Int
+  totalCents     Int
+  stockDeducted  Boolean     @default(false)
+  items          Json
+  businessDate   String
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([businessDate])
+  @@index([status])
+}
+
+model Expense {
+  id           String   @id @default(cuid())
+  businessDate String
+  amountCents  Int
+  note         String
+  createdAt    DateTime @default(now())
+
+  @@index([businessDate])
+}
+
+model Photo {
+  key       String   @id
+  url       String
+  updatedAt DateTime @updatedAt
+}
