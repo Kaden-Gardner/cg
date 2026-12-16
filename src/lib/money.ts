@@ -22,6 +22,8 @@ export type MoneyOrder = {
   taxCents: number;
   feeCents: number;
   costCents: number;
+  /** How many tickets this row represents. Delivery logs can be more than one. */
+  orderCount?: number;
   lines: MoneyLine[];
 };
 
@@ -42,6 +44,9 @@ export type Metric = {
   ratio: number | null;
   marginPercent: number | null;
   itemsSold: number;
+  orderCount: number;
+  /** Pre-tax sales divided by order count. Null when nothing was sold. */
+  averageTicketCents: number | null;
 };
 
 export function taxCents(grossCents: number, taxPercent: number): number {
@@ -106,10 +111,15 @@ function emptyMetric(): Metric {
     ratio: null,
     marginPercent: null,
     itemsSold: 0,
+    orderCount: 0,
+    averageTicketCents: null,
   };
 }
 
-function finishMetric(partial: Omit<Metric, "revenueCents" | "profitCents" | "ratio" | "marginPercent">, basis: RatioBasis): Metric {
+function finishMetric(
+  partial: Omit<Metric, "revenueCents" | "profitCents" | "ratio" | "marginPercent" | "averageTicketCents">,
+  basis: RatioBasis,
+): Metric {
   const revenueCents = basis === "net" ? partial.netCents : partial.grossCents;
   return {
     ...partial,
@@ -117,7 +127,12 @@ function finishMetric(partial: Omit<Metric, "revenueCents" | "profitCents" | "ra
     profitCents: revenueCents - partial.costCents,
     ratio: profitRatio(revenueCents, partial.costCents),
     marginPercent: marginPercent(revenueCents, partial.costCents),
+    averageTicketCents: partial.orderCount > 0 ? Math.round(partial.grossCents / partial.orderCount) : null,
   };
+}
+
+function countedOrders(order: MoneyOrder): number {
+  return Math.max(1, order.orderCount ?? 1);
 }
 
 export type DayReport = Metric & { businessDate: string };
@@ -152,17 +167,18 @@ export function summarize(orders: MoneyOrder[], expenses: MoneyExpense[], basis:
     expenseByDay.set(expense.businessDate, (expenseByDay.get(expense.businessDate) ?? 0) + expense.amountCents);
   }
 
-  const dayMap = new Map<string, { gross: number; tax: number; fee: number; cost: number; items: number }>();
+  const dayMap = new Map<string, { gross: number; tax: number; fee: number; cost: number; items: number; orders: number }>();
   const channelMap = new Map<string, ChannelReport>();
   const itemMap = new Map<string, { name: string; gross: number; cost: number; quantity: number }>();
 
   for (const order of orders) {
-    const day = dayMap.get(order.businessDate) ?? { gross: 0, tax: 0, fee: 0, cost: 0, items: 0 };
+    const day = dayMap.get(order.businessDate) ?? { gross: 0, tax: 0, fee: 0, cost: 0, items: 0, orders: 0 };
     day.gross += order.grossCents;
     day.tax += order.taxCents;
     day.fee += order.feeCents;
     day.cost += order.costCents;
     day.items += order.lines.reduce((sum, line) => sum + line.quantity, 0);
+    day.orders += countedOrders(order);
     dayMap.set(order.businessDate, day);
 
     const channel = channelMap.get(order.channel) ?? {
@@ -178,7 +194,7 @@ export function summarize(orders: MoneyOrder[], expenses: MoneyExpense[], basis:
     channel.taxCents += order.taxCents;
     channel.feeCents += order.feeCents;
     channel.costCents += order.costCents;
-    channel.orders += 1;
+    channel.orders += countedOrders(order);
     channel.netCents = channel.grossCents - channel.taxCents - channel.feeCents;
     channelMap.set(order.channel, channel);
 
@@ -206,6 +222,7 @@ export function summarize(orders: MoneyOrder[], expenses: MoneyExpense[], basis:
             netCents: day.gross - day.tax - day.fee - expenseCents,
             costCents: day.cost,
             itemsSold: day.items,
+            orderCount: day.orders,
           },
           basis,
         ),
@@ -225,6 +242,7 @@ export function summarize(orders: MoneyOrder[], expenses: MoneyExpense[], basis:
             netCents: -amount,
             costCents: 0,
             itemsSold: 0,
+            orderCount: 0,
           },
           basis,
         ),
@@ -239,6 +257,7 @@ export function summarize(orders: MoneyOrder[], expenses: MoneyExpense[], basis:
   const totalExpense = days.reduce((sum, day) => sum + day.expenseCents, 0);
   const totalCost = days.reduce((sum, day) => sum + day.costCents, 0);
   const totalItems = days.reduce((sum, day) => sum + day.itemsSold, 0);
+  const totalOrders = days.reduce((sum, day) => sum + day.orderCount, 0);
   const total = finishMetric(
     {
       grossCents: totalGross,
@@ -248,6 +267,7 @@ export function summarize(orders: MoneyOrder[], expenses: MoneyExpense[], basis:
       netCents: totalGross - totalTax - totalFee - totalExpense,
       costCents: totalCost,
       itemsSold: totalItems,
+      orderCount: totalOrders,
     },
     basis,
   );
@@ -270,6 +290,7 @@ export function summarize(orders: MoneyOrder[], expenses: MoneyExpense[], basis:
             netCents: item.gross - taxShare - feeShare - expenseShare,
             costCents: item.cost,
             itemsSold: item.quantity,
+            orderCount: 0,
           },
           basis,
         ),

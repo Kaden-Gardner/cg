@@ -1,6 +1,20 @@
 import { assertWriteOrigin, json, logSafe, readJson } from "@/lib/http";
 import { requireCrew } from "@/lib/guard";
-import { advanceOrder } from "@/lib/orders";
+import { advanceOrder, getOrderDetail } from "@/lib/orders";
+
+export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
+  const crew = await requireCrew();
+  if (!crew) return json({ error: "Crew sign-in required." }, 401);
+  try {
+    const { id } = await context.params;
+    const detail = await getOrderDetail(id);
+    if (!detail) return json({ error: "That ticket isn't on the board." }, 404);
+    return json(detail);
+  } catch (error) {
+    logSafe(error);
+    return json({ error: "Couldn't load that order." }, 500);
+  }
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

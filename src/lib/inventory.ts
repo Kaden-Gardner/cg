@@ -1,7 +1,9 @@
-import type { AdjustmentReason } from "@prisma/client";
+import type { AdjustmentReason, Prisma } from "@prisma/client";
 import { prisma, dec } from "./prisma";
 import { recipeCostCents } from "./money";
-import type { LineUsage } from "./types";
+import type { LineSnapshot, LineUsage } from "./types";
+
+type Db = Prisma.TransactionClient | typeof prisma;
 
 export async function costSelection(menuItemId: string, optionKeys: string[], quantity: number) {
   const lines = await prisma.recipeLine.findMany({
@@ -18,7 +20,33 @@ export async function costSelection(menuItemId: string, optionKeys: string[], qu
   return { usage, costCents: recipeCostCents(usage) };
 }
 
+export async function resolveUsage(db: Db, lines: LineSnapshot[]): Promise<LineUsage[]> {
+  const usage: LineUsage[] = [];
+  for (const line of lines) {
+    if (Array.isArray(line.usage)) {
+      usage.push(...line.usage);
+      continue;
+    }
+    const keys = line.optionKeys?.length ? line.optionKeys : ["base"];
+    const recipes = await db.recipeLine.findMany({
+      where: { menuItemId: line.itemId, optionKey: { in: keys } },
+      include: { inventoryItem: true },
+    });
+    for (const recipe of recipes) {
+      usage.push({
+        inventoryItemId: recipe.inventoryItemId,
+        name: recipe.inventoryItem.name,
+        unit: recipe.inventoryItem.unit,
+        quantity: dec(recipe.quantity) * line.quantity,
+        unitCostCents: dec(recipe.inventoryItem.unitCostCents),
+      });
+    }
+  }
+  return usage;
+}
+
 export async function applyUsage(
+  db: Db,
   usage: LineUsage[],
   direction: "deduct" | "restore",
   meta: { orderId: string; employeeId?: string | null; businessDate: string; note: string },
@@ -26,11 +54,11 @@ export async function applyUsage(
   for (const use of usage) {
     const delta = direction === "deduct" ? -use.quantity : use.quantity;
     if (delta === 0) continue;
-    const updated = await prisma.inventoryItem.update({
+    const updated = await db.inventoryItem.update({
       where: { id: use.inventoryItemId },
       data: { quantityOnHand: { increment: delta } },
     });
-    await prisma.inventoryAdjustment.create({
+    await db.inventoryAdjustment.create({
       data: {
         inventoryItemId: use.inventoryItemId,
         employeeId: meta.employeeId ?? null,
@@ -110,6 +138,32 @@ export async function adjustInventory(input: {
     });
   }
   return updated;
+}
+
+export async function recentMovements(take = 40) {
+  const rows = await prisma.inventoryAdjustment.findMany({
+    orderBy: { createdAt: "desc" },
+    take,
+    include: { inventoryItem: true, employee: true },
+  });
+  const orderIds = [...new Set(rows.flatMap((row) => (row.orderId ? [row.orderId] : [])))];
+  const orders = orderIds.length
+    ? await prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true, ticketNumber: true } })
+    : [];
+  const tickets = new Map(orders.map((order) => [order.id, `CG-${order.ticketNumber}`]));
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.inventoryItem.name,
+    unit: row.inventoryItem.unit,
+    delta: dec(row.delta),
+    quantityAfter: dec(row.quantityAfter),
+    reason: row.reason,
+    note: row.note,
+    ticket: row.orderId ? tickets.get(row.orderId) ?? "" : "",
+    employeeName: row.employee?.name ?? "",
+    at: row.createdAt.toISOString(),
+    businessDate: row.businessDate,
+  }));
 }
 
 export async function lowStockItems() {

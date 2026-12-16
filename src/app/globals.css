@@ -116,3 +116,20 @@ h1, h2, h3, h4 {
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
+
+.deck-card {
+  background: #ffffff;
+  border: 1px solid rgba(15, 37, 68, 0.08);
+  border-radius: 20px;
+  box-shadow: 0 12px 32px -18px rgba(15, 37, 68, 0.28);
+}
+
+.deck-input {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 37, 68, 0.14);
+  background: #ffffff;
+  padding: 0.55rem 0.75rem;
+  color: #1c2b3e;
+  font: inherit;
+}

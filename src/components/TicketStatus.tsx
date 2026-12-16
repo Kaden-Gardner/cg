@@ -27,7 +27,7 @@ export function TicketStatus({ token }: { token: string }) {
       }
       const data = (await res.json()) as PublicOrder;
       setOrder(data);
-      if (data.status === "completed" || data.status === "cancelled") return;
+      if (data.status === "completed" || data.status === "cancelled" || data.status === "refunded") return;
       timer = window.setTimeout(pull, 2000);
     };
     void pull();
@@ -59,7 +59,7 @@ export function TicketStatus({ token }: { token: string }) {
             <p data-testid="ticket-status" className="mt-4 inline-flex rounded-full bg-navy px-4 py-1.5 text-sm font-bold text-amber-300">
               {STATUS_LABEL[order.status]}
             </p>
-            {order.status !== "cancelled" ? (
+            {order.status !== "cancelled" && order.status !== "refunded" ? (
               <ol className="mt-6 grid grid-cols-4 gap-2">
                 {STEPS.map((step, index) => {
                   const current = STEPS.indexOf(order.status);
@@ -73,7 +73,11 @@ export function TicketStatus({ token }: { token: string }) {
                 })}
               </ol>
             ) : (
-              <p className="mt-4 text-sm text-fire">This ticket was cancelled. Ask the crew if you still want it made.</p>
+              <p className="mt-4 text-sm text-fire">
+                {order.status === "refunded"
+                  ? "This ticket was refunded. Ask the crew if you still need it."
+                  : "This ticket was cancelled. Ask the crew if you still want it made."}
+              </p>
             )}
             {order.status === "ready" && <p className="mt-4 font-semibold text-navy">Head to the SS Retirement window — this one is ready for pickup.</p>}
             {order.status === "completed" && <p className="mt-4 font-semibold text-navy">Picked up. Fair winds.</p>}

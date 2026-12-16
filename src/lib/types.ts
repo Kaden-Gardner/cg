@@ -1,4 +1,4 @@
-export type OrderStatus = "received" | "preparing" | "ready" | "completed" | "cancelled";
+export type OrderStatus = "received" | "preparing" | "ready" | "completed" | "cancelled" | "refunded";
 
 export type LineUsage = {
   inventoryItemId: string;
@@ -37,7 +37,23 @@ export type PublicOrder = {
   updatedAt: string;
 };
 
-export type StaffOrder = PublicOrder & { id: string };
+export type StaffOrder = PublicOrder & {
+  id: string;
+  businessDate: string;
+  orderCount: number;
+  feeCents: number;
+  netCents: number;
+  costCents: number;
+  refunded: boolean;
+  stockDeducted: boolean;
+};
+
+export type StatusEvent = {
+  status: OrderStatus;
+  note: string;
+  at: string;
+  employeeName: string;
+};
 
 export type CrewProfile = {
   employeeId: string;

@@ -60,6 +60,7 @@ model Employee {
   pushes        PushSubscription[]
   resets        PasswordReset[]
   adjustments   InventoryAdjustment[]
+  orderEvents   OrderEvent[]
 }
 
 model PasswordReset {
@@ -85,6 +86,7 @@ model PushSubscription {
 model Settings {
   id                 Int         @id @default(1)
   salesTaxPercent    Decimal     @default(0) @db.Decimal(6, 3)
+  salesTaxEnabled    Boolean     @default(false)
   stockDeductOn      DeductWhen  @default(COMPLETED)
   ratioBasis         RatioBasis  @default(NET)
   timeZone           String      @default("America/Chicago")
@@ -215,13 +217,29 @@ model Order {
   costCents      Int
   totalCents     Int
   stockDeducted  Boolean     @default(false)
+  refunded       Boolean     @default(false)
   items          Json
   businessDate   String
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
+  events         OrderEvent[]
 
   @@index([businessDate])
   @@index([status])
+  @@index([createdAt])
+}
+
+model OrderEvent {
+  id         String      @id @default(cuid())
+  orderId    String
+  order      Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status     OrderStatus
+  note       String      @default("")
+  employeeId String?
+  employee   Employee?   @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  createdAt  DateTime    @default(now())
+
+  @@index([orderId, createdAt])
 }
 
 model Expense {

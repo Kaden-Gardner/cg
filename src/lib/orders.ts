@@ -1,23 +1,16 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { Channel, OrderStatus } from "@prisma/client";
+import type { Channel, OrderStatus, Prisma } from "@prisma/client";
 import { channelFeeCents, orderNetCents, taxCents } from "./money";
-import { applyUsage, costSelection } from "./inventory";
+import { applyUsage, costSelection, resolveUsage } from "./inventory";
 import { quote } from "./pricing";
 import { prisma, dec } from "./prisma";
 import { toMenuItem } from "./menu-record";
 import { cleanText } from "./text";
-import type { LineSnapshot, OrderStatus as PublicStatus } from "./types";
-import { businessDate } from "./dates";
+import type { LineSnapshot, OrderStatus as PublicStatus, StatusEvent } from "./types";
+import { businessDate, isIsoDate } from "./dates";
 import { publishOrders } from "./events";
 import { notifyNewOrder } from "./notify";
-
-const NEXT: Record<OrderStatus, OrderStatus[]> = {
-  RECEIVED: ["PREPARING", "CANCELLED"],
-  PREPARING: ["READY", "CANCELLED"],
-  READY: ["COMPLETED", "CANCELLED"],
-  COMPLETED: [],
-  CANCELLED: [],
-};
+import { planStockAction } from "./stock";
 
 export class OrderError extends Error {}
 
@@ -44,14 +37,18 @@ export function presentOrder(order: {
   totalCents: number;
   items: unknown;
   businessDate: string;
+  refunded?: boolean;
+  stockDeducted?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }) {
-  const status = order.status.toLowerCase() as PublicStatus;
+  const status = (order.refunded ? "refunded" : order.status.toLowerCase()) as PublicStatus;
   return {
     id: order.id,
     ticket: `CG-${order.ticketNumber}`,
     status,
+    refunded: Boolean(order.refunded),
+    stockDeducted: Boolean(order.stockDeducted),
     customerName: order.customerName,
     phone: order.phone ?? "",
     pickupNote: order.pickupNote,
@@ -92,7 +89,7 @@ async function priceCart(rawItems: unknown[], channel: Channel, orderCount: numb
   const costCents = lines.reduce((sum, line) => sum + line.costCents, 0);
   const settings = await prisma.settings.findUnique({ where: { id: 1 } });
   const fee = await prisma.channelFee.findUnique({ where: { channel } });
-  const tax = taxCents(grossCents, dec(settings?.salesTaxPercent));
+  const tax = settings?.salesTaxEnabled ? taxCents(grossCents, dec(settings.salesTaxPercent)) : 0;
   const fees = channelFeeCents(grossCents, orderCount, {
     commissionPercent: dec(fee?.commissionPercent),
     flatFeeCents: fee?.flatFeeCents ?? 0,
@@ -117,7 +114,7 @@ export async function createSiteOrder(body: unknown) {
   const token = randomBytes(32).toString("base64url");
   const created = await prisma.$transaction(async (tx) => {
     const counter = await tx.counter.update({ where: { id: "ticket" }, data: { value: { increment: 1 } } });
-    return tx.order.create({
+    const created = await tx.order.create({
       data: {
         id: randomUUID(),
         ticketNumber: counter.value,
@@ -138,6 +135,10 @@ export async function createSiteOrder(body: unknown) {
         businessDate: day,
       },
     });
+    await tx.orderEvent.create({
+      data: { orderId: created.id, status: "RECEIVED", note: "Order placed" },
+    });
+    return created;
   });
   publishOrders();
   void notifyNewOrder(created).catch(() => undefined);
@@ -163,10 +164,9 @@ export async function createManualSale(input: {
   if (input.channel === "TRUCK") throw new OrderError("Truck orders come in from the site.");
   const priced = await priceCart(input.items, input.channel, Math.max(1, input.orderCount));
   const token = randomBytes(32).toString("base64url");
-  const settings = await prisma.settings.findUnique({ where: { id: 1 } });
   const created = await prisma.$transaction(async (tx) => {
     const counter = await tx.counter.update({ where: { id: "ticket" }, data: { value: { increment: 1 } } });
-    return tx.order.create({
+    const order = await tx.order.create({
       data: {
         id: randomUUID(),
         ticketNumber: counter.value,
@@ -183,22 +183,23 @@ export async function createManualSale(input: {
         netCents: priced.net,
         costCents: priced.costCents,
         totalCents: priced.totalCents,
-        stockDeducted: true,
+        stockDeducted: false,
         items: priced.lines,
         businessDate: input.businessDate,
       },
     });
+    await applyUsage(tx, priced.lines.flatMap((line) => line.usage), "deduct", {
+      orderId: order.id,
+      employeeId: input.employeeId,
+      businessDate: input.businessDate,
+      note: `Logged ${order.channel} sale CG-${order.ticketNumber}`,
+    });
+    await tx.order.update({ where: { id: order.id }, data: { stockDeducted: true } });
+    await tx.orderEvent.create({
+      data: { orderId: order.id, status: "COMPLETED", note: "Logged sale", employeeId: input.employeeId ?? null },
+    });
+    return tx.order.findUniqueOrThrow({ where: { id: order.id } });
   });
-  const usage = priced.lines.flatMap((line) => line.usage);
-  await applyUsage(usage, "deduct", {
-    orderId: created.id,
-    employeeId: input.employeeId,
-    businessDate: input.businessDate,
-    note: `Logged ${created.channel} sale CG-${created.ticketNumber}`,
-  });
-  if (settings?.stockDeductOn) {
-    /* stock already applied because the sale is complete */
-  }
   publishOrders();
   return presentOrder(created);
 }
@@ -220,38 +221,185 @@ export async function listRecentOrders() {
 }
 
 export async function advanceOrder(id: string, next: string, employeeId?: string | null) {
-  const status = next.toUpperCase() as OrderStatus;
+  const requested = next.toLowerCase();
+  const markRefunded = requested === "refunded";
+  const status = (markRefunded ? "CANCELLED" : requested.toUpperCase()) as OrderStatus;
   if (!["PREPARING", "READY", "COMPLETED", "CANCELLED"].includes(status)) return "illegal" as const;
-  const order = await prisma.order.findUnique({ where: { id } });
-  if (!order) return "missing" as const;
-  if (!NEXT[order.status].includes(status)) return "illegal" as const;
-  const settings = await prisma.settings.findUnique({ where: { id: 1 } });
-  const shouldDeduct = !order.stockDeducted && status === settings?.stockDeductOn;
-  const shouldRestore = order.stockDeducted && status === "CANCELLED";
-  const lines = asLines(order.items);
-  if (shouldDeduct) {
-    await applyUsage(lines.flatMap((line) => line.usage ?? []), "deduct", {
-      orderId: order.id,
-      employeeId,
-      businessDate: order.businessDate,
-      note: `Ticket CG-${order.ticketNumber}`,
+
+  const result = await prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { id } });
+    if (!order) return "missing" as const;
+    if (markRefunded && order.status !== "COMPLETED") return "illegal" as const;
+    const settings = await tx.settings.findUnique({ where: { id: 1 } });
+    const action = planStockAction({
+      from: order.status,
+      to: status,
+      stockDeducted: order.stockDeducted,
+      deductOn: settings?.stockDeductOn ?? "COMPLETED",
     });
-  }
-  if (shouldRestore) {
-    await applyUsage(lines.flatMap((line) => line.usage ?? []), "restore", {
-      orderId: order.id,
-      employeeId,
-      businessDate: order.businessDate,
-      note: `Cancelled CG-${order.ticketNumber}`,
+    if (action === "illegal") return "illegal" as const;
+    const usage = await resolveUsage(tx, asLines(order.items));
+    const refunded = markRefunded ? true : order.refunded;
+    const note = markRefunded ? "Refunded" : status === "CANCELLED" ? "Cancelled" : "";
+
+    if (action === "deduct") {
+      const claim = await tx.order.updateMany({
+        where: { id: order.id, status: order.status, stockDeducted: false },
+        data: { status, stockDeducted: true, refunded },
+      });
+      if (claim.count !== 1) return "illegal" as const;
+      const prior = await tx.inventoryAdjustment.findFirst({
+        where: { orderId: order.id, reason: "ORDER" },
+        select: { id: true },
+      });
+      if (!prior) {
+        await applyUsage(tx, usage, "deduct", {
+          orderId: order.id,
+          employeeId,
+          businessDate: order.businessDate,
+          note: `Ticket CG-${order.ticketNumber}`,
+        });
+      }
+    } else if (action === "restore") {
+      const claim = await tx.order.updateMany({
+        where: { id: order.id, status: order.status, stockDeducted: true },
+        data: { status, stockDeducted: false, refunded },
+      });
+      if (claim.count !== 1) return "illegal" as const;
+      await applyUsage(tx, usage, "restore", {
+        orderId: order.id,
+        employeeId,
+        businessDate: order.businessDate,
+        note: markRefunded ? `Refunded CG-${order.ticketNumber}` : `Cancelled CG-${order.ticketNumber}`,
+      });
+    } else {
+      const claim = await tx.order.updateMany({
+        where: { id: order.id, status: order.status },
+        data: { status, refunded },
+      });
+      if (claim.count !== 1) return "illegal" as const;
+    }
+
+    await tx.orderEvent.create({
+      data: { orderId: order.id, status, note, employeeId: employeeId ?? null },
     });
-  }
-  const updated = await prisma.order.update({
-    where: { id },
-    data: {
-      status,
-      stockDeducted: shouldRestore ? false : shouldDeduct ? true : order.stockDeducted,
-    },
+    const updated = await tx.order.findUniqueOrThrow({ where: { id: order.id } });
+    return presentOrder(updated);
   });
-  publishOrders();
-  return presentOrder(updated);
+
+  if (result !== "missing" && result !== "illegal") publishOrders();
+  return result;
+}
+
+export async function listOrderHistory(query: {
+  q?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+  cursor?: string;
+  take?: number;
+}) {
+  const take = Math.min(50, Math.max(1, query.take ?? 25));
+  const where: Prisma.OrderWhereInput = {};
+  if ((query.from && isIsoDate(query.from)) || (query.to && isIsoDate(query.to))) {
+    where.businessDate = {
+      ...(query.from && isIsoDate(query.from) ? { gte: query.from } : {}),
+      ...(query.to && isIsoDate(query.to) ? { lte: query.to } : {}),
+    };
+  }
+  const status = query.status?.toLowerCase() ?? "";
+  if (status === "refunded") where.refunded = true;
+  else if (status === "cancelled") {
+    where.status = "CANCELLED";
+    where.refunded = false;
+  } else if (status === "received" || status === "preparing" || status === "ready" || status === "completed") {
+    where.status = status.toUpperCase() as OrderStatus;
+  }
+  const q = query.q?.trim() ?? "";
+  if (q) {
+    const ticketMatch = q.replace(/\s+/g, "").match(/^(?:cg-?)?(\d{1,9})$/i);
+    const ticketNumber = ticketMatch ? Number(ticketMatch[1]) : null;
+    where.OR = [
+      { customerName: { contains: q, mode: "insensitive" } },
+      ...(ticketNumber != null ? [{ ticketNumber }] : []),
+    ];
+  }
+  if (query.cursor) {
+    const cursorOrder = await prisma.order.findUnique({
+      where: { id: query.cursor },
+      select: { id: true, createdAt: true },
+    });
+    if (cursorOrder) {
+      const cursor: Prisma.OrderWhereInput = {
+        OR: [
+          { createdAt: { lt: cursorOrder.createdAt } },
+          { createdAt: cursorOrder.createdAt, id: { lt: cursorOrder.id } },
+        ],
+      };
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []), cursor];
+    }
+  }
+  const rows = await prisma.order.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: take + 1,
+  });
+  const hasMore = rows.length > take;
+  const page = hasMore ? rows.slice(0, take) : rows;
+  return {
+    orders: page.map(presentOrder),
+    nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
+  };
+}
+
+export function buildTimeline(
+  order: { status: OrderStatus; refunded: boolean; createdAt: Date; updatedAt: Date },
+  events: { status: OrderStatus; note: string; createdAt: Date; employee: { name: string } | null }[],
+): StatusEvent[] {
+  if (events.length === 0) {
+    const placed: StatusEvent = { status: "received", note: "Order placed", at: order.createdAt.toISOString(), employeeName: "" };
+    if (order.status === "RECEIVED" && !order.refunded) return [placed];
+    return [
+      placed,
+      {
+        status: order.refunded ? "refunded" : (order.status.toLowerCase() as PublicStatus),
+        note: order.refunded ? "Refunded" : "",
+        at: order.updatedAt.toISOString(),
+        employeeName: "",
+      },
+    ];
+  }
+  return events.map((event) => ({
+    status: event.note === "Refunded" ? "refunded" : (event.status.toLowerCase() as PublicStatus),
+    note: event.note,
+    at: event.createdAt.toISOString(),
+    employeeName: event.employee?.name ?? "",
+  }));
+}
+
+export async function getOrderDetail(id: string) {
+  const order = await prisma.order.findUnique({
+    where: { id },
+    include: { events: { orderBy: { createdAt: "asc" }, include: { employee: true } } },
+  });
+  if (!order) return null;
+  const movements = await prisma.inventoryAdjustment.findMany({
+    where: { orderId: order.id },
+    orderBy: { createdAt: "asc" },
+    include: { inventoryItem: true },
+  });
+  return {
+    order: presentOrder(order),
+    timeline: buildTimeline(order, order.events),
+    movements: movements.map((row) => ({
+      id: row.id,
+      name: row.inventoryItem.name,
+      unit: row.inventoryItem.unit,
+      delta: dec(row.delta),
+      quantityAfter: dec(row.quantityAfter),
+      reason: row.reason,
+      note: row.note,
+      at: row.createdAt.toISOString(),
+    })),
+  };
 }

@@ -26,10 +26,10 @@ export async function renderReportPdf(report: MoneyReport, title: string, usage:
   doc.moveDown(0.6);
   doc.fillColor("#0f2544").fontSize(28).text(formatRatio(report.total.revenueCents, report.total.costCents));
   doc.fontSize(11).fillColor("#1c2b3e");
-  doc.text(`Gross sales ${money(report.total.grossCents)}    Tax ${money(report.total.taxCents)}    Fees ${money(report.total.feeCents)}`);
+  doc.text(`Pre-tax sales ${money(report.total.grossCents)}    Sales tax ${money(report.total.taxCents)}    Fees ${money(report.total.feeCents)}`);
   doc.text(`Other expenses ${money(report.total.expenseCents)}    Net revenue ${money(report.total.netCents)}`);
   doc.text(`Ingredient cost ${money(report.total.costCents)}    Profit ${money(report.total.profitCents)}    Margin ${formatMargin(report.total.revenueCents, report.total.costCents)}`);
-  doc.text(`Items sold ${report.total.itemsSold}`);
+  doc.text(`Orders ${report.total.orderCount}    Average ticket ${report.total.averageTicketCents == null ? "—" : money(report.total.averageTicketCents)}    Items sold ${report.total.itemsSold}`);
   doc.moveDown(0.8);
   doc.fontSize(14).fillColor("#0f2544").text("By day");
   doc.moveDown(0.3);

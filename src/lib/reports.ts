@@ -20,6 +20,7 @@ export async function loadReport(start: string, end: string, basis: RatioBasis) 
       taxCents: order.taxCents,
       feeCents: order.feeCents,
       costCents: order.costCents,
+      orderCount: order.orderCount,
       lines: lines.map((line) => ({
         itemId: line.itemId,
         name: line.name,

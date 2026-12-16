@@ -15,6 +15,7 @@ export async function GET() {
   return json({
     settings: {
       salesTaxPercent: dec(settings?.salesTaxPercent),
+      salesTaxEnabled: Boolean(settings?.salesTaxEnabled),
       stockDeductOn: settings?.stockDeductOn ?? "COMPLETED",
       ratioBasis: settings?.ratioBasis ?? "NET",
       timeZone: settings?.timeZone ?? "America/Chicago",
@@ -59,6 +60,7 @@ export async function PUT(req: Request) {
       where: { id: 1 },
       data: {
         salesTaxPercent: Number(settings.salesTaxPercent ?? 0),
+        salesTaxEnabled: settings.salesTaxEnabled === true || settings.salesTaxEnabled === "true",
         stockDeductOn: settings.stockDeductOn === "PREPARING" ? "PREPARING" : "COMPLETED",
         ratioBasis: settings.ratioBasis === "GROSS" ? "GROSS" : "NET",
         timeZone: String(settings.timeZone || "America/Chicago").slice(0, 60),

@@ -10,7 +10,19 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   ready: "Ready for Pickup",
   completed: "Completed",
   cancelled: "Cancelled",
+  refunded: "Refunded",
 };
+
+export function when(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
 
 export function elapsedLabel(iso: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 1000));

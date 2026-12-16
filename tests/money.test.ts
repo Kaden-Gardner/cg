@@ -84,6 +84,30 @@ test("net revenue subtracts tax, channel fees, and one-off expenses", () => {
   assert.equal(grossView.total.ratio, gross / 2500);
 });
 
+test("average ticket is pre-tax sales divided by counted orders", () => {
+  const report = summarize(
+    [
+      {
+        businessDate: "2026-06-03",
+        channel: "DOORDASH",
+        grossCents: 3000,
+        taxCents: 0,
+        feeCents: 0,
+        costCents: 900,
+        orderCount: 3,
+        lines: [{ itemId: "burger", name: "Commodore Burger", quantity: 3, grossCents: 3000, costCents: 900 }],
+      },
+    ],
+    [],
+    "net",
+  );
+  assert.equal(report.total.orderCount, 3);
+  assert.equal(report.total.averageTicketCents, 1000);
+  assert.equal(report.total.grossCents, 3000);
+  assert.equal(report.total.taxCents, 0);
+  assert.equal(report.total.ratio, 3000 / 900);
+});
+
 test("pack price and pack size produce the unit cost used by recipes", () => {
   assert.equal(unitCostFromPack(540, 12), 45);
   assert.equal(recipeCostCents([{ quantity: 2, unitCostCents: 45 }, { quantity: 1, unitCostCents: 20 }]), 110);
