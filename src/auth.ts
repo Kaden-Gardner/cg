@@ -62,13 +62,28 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       if (account?.provider === "google" && profile?.email) {
         const employee = await prisma.employee.findUnique({ where: { email: profile.email.toLowerCase() } });
-        if (employee) {
+        if (employee?.active) {
           token.employeeDbId = employee.id;
           token.employeeId = employee.employeeId;
           token.role = employee.role;
           token.name = employee.name;
         }
       }
+      if (user && token.employeeDbId) {
+        const employee = await prisma.employee.findUnique({
+          where: { id: String(token.employeeDbId) },
+          select: { sessionVersion: true },
+        });
+        token.sessionVersion = employee?.sessionVersion ?? 0;
+        return token;
+      }
+      if (!token.employeeDbId) return token;
+      const employee = await prisma.employee.findUnique({
+        where: { id: String(token.employeeDbId) },
+        select: { sessionVersion: true, active: true },
+      });
+      const version = Number(token.sessionVersion ?? 0);
+      if (!employee?.active || employee.sessionVersion !== version) return null;
       return token;
     },
     async session({ session, token }) {

@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { signIn, signOut, useSession } from "next-auth/react";
+import { clearCrewVisit, hasCrewVisit, markCrewVisit } from "@/lib/crew-visit";
 import { Board } from "./crew/Board";
 import { Dashboard } from "./crew/Dashboard";
 import { GalleryPanel } from "./crew/GalleryPanel";
@@ -17,8 +18,11 @@ import { TeamPanel } from "./crew/TeamPanel";
 
 type Me = { id: string; employeeId: string; name: string; email: string; role: string; notifyEmail: boolean; notifyPush: boolean };
 
+type VisitGate = "checking" | "in" | "out";
+
 export function CrewApp() {
   const { status } = useSession();
+  const [gate, setGate] = useState<VisitGate>("checking");
   const [me, setMe] = useState<Me | null>(null);
   const [employeeId, setEmployeeId] = useState("");
   const [password, setPassword] = useState("");
@@ -36,19 +40,56 @@ export function CrewApp() {
   }, []);
 
   useEffect(() => {
-    if (status !== "authenticated") return;
+    let active = true;
+    if (hasCrewVisit(window.sessionStorage)) {
+      setGate("in");
+      return;
+    }
+    // Revoke the JWT, then clear the cookie. A new tab does not share sessionStorage.
+    void endRememberedSession().finally(() => {
+      if (active) setGate("out");
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (gate !== "out" || status !== "authenticated") return;
+    // A session read that was already in flight can set the cookie again after sign-out.
+    void signOut({ redirect: false });
+  }, [gate, status]);
+
+  useEffect(() => {
+    if (gate !== "in" || status !== "authenticated") {
+      setMe(null);
+      return;
+    }
+    let active = true;
     fetch("/api/staff/me").then(async (res) => {
-      if (!res.ok) return;
+      if (!active) return;
+      if (!res.ok) {
+        setMe(null);
+        return;
+      }
       const data = (await res.json()) as { me: Me };
       setMe(data.me);
     });
-  }, [status]);
+    return () => {
+      active = false;
+    };
+  }, [status, gate]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
     const result = await signIn("credentials", { employeeId, password, redirect: false });
-    if (result?.error) setError("Employee ID or password is incorrect.");
+    if (result?.error || !result?.ok) {
+      setError("Employee ID or password is incorrect.");
+      return;
+    }
+    markCrewVisit(window.sessionStorage);
+    setGate("in");
   }
 
   async function sendReset(event: FormEvent) {
@@ -58,11 +99,11 @@ export function CrewApp() {
     setNote(data.message || data.error || "Check with a manager.");
   }
 
-  if (status === "loading") {
+  if (gate === "checking" || (gate === "in" && (status === "loading" || (status === "authenticated" && !me)))) {
     return <main className="flex min-h-dvh items-center justify-center bg-page text-navy">Opening the crew deck…</main>;
   }
 
-  if (!me) {
+  if (gate !== "in" || !me) {
     return (
       <main className="grid min-h-dvh bg-page lg:grid-cols-[22rem_1fr]">
         <section className="flex flex-col justify-between bg-navy px-8 py-10 text-white">
@@ -89,14 +130,25 @@ export function CrewApp() {
             {(error || note) && <p className="mt-3 text-sm font-semibold text-navy">{error || note}</p>}
             <button type="submit" className="mt-5 w-full rounded-full bg-navy py-3 font-bold text-gold">{forgot ? "Send reset link" : "Sign in"}</button>
             <button type="button" className="mt-3 w-full text-sm font-semibold text-royal" onClick={() => { setForgot((value) => !value); setError(""); setNote(""); }}>{forgot ? "Back to sign-in" : "Forgot password"}</button>
-            {google && !forgot && <button type="button" className="mt-2 w-full rounded-full border border-navy py-3 text-sm font-bold text-navy" onClick={() => void signIn("google", { callbackUrl: "/staff" })}>Sign in with Google</button>}
+            {google && !forgot && <button type="button" className="mt-2 w-full rounded-full border border-navy py-3 text-sm font-bold text-navy" onClick={() => { markCrewVisit(window.sessionStorage); void signIn("google", { callbackUrl: "/staff" }); }}>Sign in with Google</button>}
           </form>
         </section>
       </main>
     );
   }
 
-  return <Deck me={me} onSignOut={() => void signOut({ callbackUrl: "/staff" })} />;
+  return <Deck me={me} onSignOut={() => { void leaveCrew(); }} />;
+}
+
+async function endRememberedSession() {
+  await fetch("/api/staff/session/end", { method: "POST" }).catch(() => undefined);
+  await signOut({ redirect: false });
+}
+
+async function leaveCrew() {
+  clearCrewVisit(window.sessionStorage);
+  await fetch("/api/staff/session/end", { method: "POST" }).catch(() => undefined);
+  await signOut({ callbackUrl: "/staff" });
 }
 
 function Deck({ me, onSignOut }: { me: Me; onSignOut: () => void }) {

@@ -55,7 +55,8 @@ model Employee {
   role          Role
   active        Boolean            @default(true)
   notifyEmail   Boolean            @default(false)
-  notifyPush    Boolean            @default(false)
+  notifyPush     Boolean            @default(false)
+  sessionVersion Int                @default(0)
   createdAt     DateTime           @default(now())
   pushes        PushSubscription[]
   resets        PasswordReset[]
