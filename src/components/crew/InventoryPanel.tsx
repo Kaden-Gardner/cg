@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { businessDate, TRUCK_TIME_ZONE } from "@/lib/dates";
 import { money, when } from "@/lib/format";
 import { btnDanger, btnGold, btnPrimary, btnRoyal, Empty, formatQty, LoadingBlock, LowStockBanner } from "./ui";
 
@@ -14,6 +15,12 @@ type InventoryRow = {
   unitCostCents: number;
   lowStockThreshold: number;
   low: boolean;
+  containerMode: "WORDS" | "MEASUREMENT";
+  containerText: string;
+  containerAmount: number;
+  containerUnit: string;
+  containerNote: string;
+  rate: { perDay: string; per100Orders: string; per100Linked: string; days: number } | null;
   history: { packPriceCents: number; packSize: number; quantityAdded: number; note: string }[];
 };
 
@@ -46,17 +53,37 @@ export function InventoryPanel({ manager }: { manager: boolean }) {
   const [qty, setQty] = useState("");
   const [price, setPrice] = useState("");
   const [size, setSize] = useState("");
+  const [window, setWindow] = useState("30");
+  const [logDate, setLogDate] = useState("");
+  const [log, setLog] = useState<Record<string, string>>({});
+  const [logWho, setLogWho] = useState("");
+  const [logSaved, setLogSaved] = useState("");
 
-  async function load() {
+  async function load(nextWindow = window, date = logDate) {
     const [itemRes, moveRes] = await Promise.all([
-      fetch("/api/staff/inventory"),
+      fetch(`/api/staff/inventory?window=${nextWindow}`),
       fetch("/api/staff/inventory/movements"),
     ]);
-    if (itemRes.ok) setItems(((await itemRes.json()) as { items: InventoryRow[] }).items);
+    if (itemRes.ok) {
+      const data = (await itemRes.json()) as { items: InventoryRow[]; today: string };
+      setItems(data.items);
+      if (!date) setLogDate(data.today || businessDate(TRUCK_TIME_ZONE));
+    }
     if (moveRes.ok) setMovements(((await moveRes.json()) as { movements: Movement[] }).movements);
   }
 
+  async function loadLog(date: string) {
+    const res = await fetch(`/api/staff/inventory/usage?date=${date}`);
+    if (!res.ok) return;
+    const data = (await res.json()) as { entries: { itemId: string; containers: number; employeeName: string }[] };
+    const next: Record<string, string> = {};
+    for (const entry of data.entries) next[entry.itemId] = String(entry.containers);
+    setLog(next);
+    setLogWho(data.entries.find((entry) => entry.employeeName)?.employeeName ?? "");
+  }
+
   useEffect(() => { void load(); }, []);
+  useEffect(() => { if (logDate) void loadLog(logDate); }, [logDate]);
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -96,12 +123,79 @@ export function InventoryPanel({ manager }: { manager: boolean }) {
     await load();
   }
 
+  async function saveLog(event: FormEvent) {
+    event.preventDefault();
+    if (!items) return;
+    setLogSaved("");
+    const entries = items.map((item) => {
+      const raw = log[item.id]?.trim() ?? "";
+      return { itemId: item.id, containers: raw === "" ? null : Number(raw) };
+    });
+    const res = await fetch("/api/staff/inventory/usage", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: logDate, entries }),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      setLogSaved(data.error || "Couldn't save that day.");
+      return;
+    }
+    setLogSaved("Day saved.");
+    await loadLog(logDate);
+    await load();
+  }
+
+  async function saveContainer(item: InventoryRow, patch: Partial<InventoryRow>) {
+    const next = { ...item, ...patch };
+    await fetch(`/api/staff/inventory/${item.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "container",
+        containerMode: next.containerMode,
+        containerText: next.containerText,
+        containerAmount: next.containerAmount,
+        containerUnit: next.containerUnit,
+        containerNote: next.containerNote,
+      }),
+    });
+    await load();
+  }
+
   if (!items) return <LoadingBlock label="Loading inventory" />;
   const low = items.filter((item) => item.low).map((item) => ({ name: item.name, onHand: item.onHand, unit: item.unit }));
 
   return (
     <div className="space-y-4">
       <LowStockBanner items={low} />
+      <form onSubmit={saveLog} className="deck-card space-y-3 p-4" data-testid="usage-log">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-2xl text-navy">Today's containers</h2>
+            <p className="text-sm text-muted">How many containers of each item were finished. Decimals are fine. Blank leaves that item off the day.</p>
+          </div>
+          <label className="text-xs font-bold text-navy">Date
+            <input type="date" value={logDate} onChange={(event) => setLogDate(event.target.value)} className="deck-input mt-1" />
+          </label>
+        </div>
+        {logWho && <p className="text-xs text-muted">Last entered by {logWho}</p>}
+        <div className="grid gap-2">
+          {items.map((item) => (
+            <label key={item.id} className="grid grid-cols-[1fr_7rem] items-center gap-3 text-sm font-semibold text-navy">
+              <span>{item.name}</span>
+              <input inputMode="decimal" value={log[item.id] ?? ""} onChange={(event) => setLog({ ...log, [item.id]: event.target.value })} className="deck-input" aria-label={`Containers of ${item.name}`} placeholder="0" />
+            </label>
+          ))}
+        </div>
+        <button className={btnPrimary}>Save this day</button>
+        {logSaved && <p className="text-sm font-semibold text-navy">{logSaved}</p>}
+      </form>
+      <div className="flex flex-wrap gap-2" data-testid="usage-window">
+        {[["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["all", "All"]].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => { setWindow(id); void load(id, logDate); }} className={`rounded-full px-4 py-2 text-sm font-bold ${window === id ? "bg-navy text-gold" : "bg-white text-navy"}`}>{label}</button>
+        ))}
+      </div>
       {items.length === 0 && <Empty title="No inventory yet" body="Add an ingredient to start tracking stock and recipe cost." />}
       <div className="grid gap-3 lg:grid-cols-2">
         {items.map((item) => (
@@ -111,12 +205,15 @@ export function InventoryPanel({ manager }: { manager: boolean }) {
               <p className="text-right font-bold text-navy">{formatQty(item.onHand)} {item.unit}</p>
             </div>
             <p className="text-sm text-muted">Pack {money(item.packPriceCents)} / {item.packSize} → {money(Math.round(item.unitCostCents))} per {item.unit}</p>
+            <p className="mt-1 text-sm font-semibold text-navy" data-testid={`rate-${item.id}`}>{item.rate?.perDay ?? "0.0000"}</p>
+            <p className="text-xs text-muted">{item.rate?.per100Orders ?? "—"} · {item.rate?.per100Linked ?? "—"} · {item.rate?.days ?? 0} sale days</p>
+            <ContainerFields item={item} onSave={saveContainer} />
             {item.low && <p className="text-sm font-bold text-fire">Low — threshold {formatQty(item.lowStockThreshold)}</p>}
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" className={btnPrimary} onClick={() => setAdjust({ id: item.id, action: "restock" })}>Restock</button>
               <button type="button" className={btnRoyal} onClick={() => setAdjust({ id: item.id, action: "count" })}>Count</button>
               <button type="button" className={btnDanger} onClick={() => setAdjust({ id: item.id, action: "waste" })}>Waste</button>
-              {manager && <button type="button" className={btnGhostSafe()} onClick={() => void fetch(`/api/staff/inventory/${item.id}`, { method: "DELETE" }).then(load)}>Remove</button>}
+              {manager && <button type="button" className={btnGhostSafe()} onClick={() => void fetch(`/api/staff/inventory/${item.id}`, { method: "DELETE" }).then(() => load())}>Remove</button>}
             </div>
             {adjust?.id === item.id && (
               <form onSubmit={saveAdjust} className="mt-3 grid gap-2 rounded-2xl bg-[#f4efe4] p-3 sm:grid-cols-2">
@@ -150,7 +247,7 @@ export function InventoryPanel({ manager }: { manager: boolean }) {
       )}
       <section className="deck-card overflow-x-auto p-4">
         <h2 className="font-serif text-2xl text-navy">Why stock changed</h2>
-        <p className="mb-3 text-sm text-muted">Orders deduct from recipes. Cancels and refunds put it back. Restocks, counts, and waste are logged here too.</p>
+        <p className="mb-3 text-sm text-muted">Older rows stay here for the record. Orders no longer change these quantities. Restocks, counts, and waste still do.</p>
         {movements.length === 0 ? <p className="text-sm text-muted">No movements yet.</p> : (
           <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="text-xs uppercase tracking-wide text-muted"><tr><th className="py-2">When</th><th>Item</th><th>Change</th><th>After</th><th>Why</th></tr></thead>
@@ -174,4 +271,40 @@ export function InventoryPanel({ manager }: { manager: boolean }) {
 
 function btnGhostSafe() {
   return "rounded-full border border-navy/15 bg-white px-4 py-2.5 text-sm font-bold text-navy";
+}
+
+const UNITS = ["LB", "OZ", "G", "KG", "GAL", "QT", "FL_OZ", "L", "COUNT"];
+
+function ContainerFields({ item, onSave }: { item: InventoryRow; onSave: (item: InventoryRow, patch: Partial<InventoryRow>) => Promise<void> }) {
+  const [mode, setMode] = useState(item.containerMode);
+  const [text, setText] = useState(item.containerText);
+  const [amount, setAmount] = useState(String(item.containerAmount));
+  const [unit, setUnit] = useState(item.containerUnit);
+  const [note, setNote] = useState(item.containerNote);
+  return (
+    <div className="mt-3 space-y-2 rounded-2xl bg-[#f4efe4] p-3" data-testid={`container-${item.id}`}>
+      <div className="flex rounded-full bg-white p-1 text-xs font-bold">
+        <button type="button" aria-pressed={mode === "WORDS"} onClick={() => setMode("WORDS")} className={`flex-1 rounded-full px-3 py-2 ${mode === "WORDS" ? "bg-navy text-gold" : "text-navy"}`}>Words</button>
+        <button type="button" aria-pressed={mode === "MEASUREMENT"} onClick={() => setMode("MEASUREMENT")} className={`flex-1 rounded-full px-3 py-2 ${mode === "MEASUREMENT" ? "bg-navy text-gold" : "text-navy"}`}>Measurement</button>
+      </div>
+      {mode === "WORDS" ? (
+        <label className="block text-xs font-bold text-navy">What's in one container
+          <textarea value={text} onChange={(event) => setText(event.target.value)} rows={2} maxLength={180} className="deck-input mt-1 font-normal" placeholder="One bag, about 5 lb of shredded iceberg" />
+        </label>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-xs font-bold text-navy">Amount
+            <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" className="deck-input mt-1" />
+          </label>
+          <label className="text-xs font-bold text-navy">Unit
+            <select value={unit} onChange={(event) => setUnit(event.target.value)} className="deck-input mt-1">{UNITS.map((option) => <option key={option}>{option}</option>)}</select>
+          </label>
+          <label className="col-span-2 text-xs font-bold text-navy">Note
+            <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={180} className="deck-input mt-1 font-normal" placeholder="Optional" />
+          </label>
+        </div>
+      )}
+      <button type="button" className={btnGold} onClick={() => void onSave(item, { containerMode: mode, containerText: text, containerAmount: Number(amount) || 1, containerUnit: unit, containerNote: note })}>Save container</button>
+    </div>
+  );
 }

@@ -292,6 +292,7 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
                     <p>{money(item.lineCents)}</p>
                   </div>
                   {item.details.length > 0 && <p className="text-xs text-muted">{item.details.join(" · ")}</p>}
+                  {item.usage?.length > 0 && <p className="text-xs text-muted">Recipe, for training: {item.usage.map((use) => `${use.quantity} ${use.unit} ${use.name}`).join(", ")}</p>}
                   {item.instructions && <p className="text-xs italic">“{item.instructions}”</p>}
                 </li>
               ))}

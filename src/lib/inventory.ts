@@ -1,10 +1,8 @@
-import type { AdjustmentReason, Prisma } from "@prisma/client";
+import type { AdjustmentReason } from "@prisma/client";
 import { prisma, dec } from "./prisma";
 import { formatTicket } from "./ticket";
 import { recipeCostCents } from "./money";
-import type { LineSnapshot, LineUsage } from "./types";
-
-type Db = Prisma.TransactionClient | typeof prisma;
+import type { LineUsage } from "./types";
 
 export async function costSelection(menuItemId: string, optionKeys: string[], quantity: number) {
   const lines = await prisma.recipeLine.findMany({
@@ -19,59 +17,6 @@ export async function costSelection(menuItemId: string, optionKeys: string[], qu
     unitCostCents: dec(line.inventoryItem.unitCostCents),
   }));
   return { usage, costCents: recipeCostCents(usage) };
-}
-
-export async function resolveUsage(db: Db, lines: LineSnapshot[]): Promise<LineUsage[]> {
-  const usage: LineUsage[] = [];
-  for (const line of lines) {
-    if (Array.isArray(line.usage)) {
-      usage.push(...line.usage);
-      continue;
-    }
-    const keys = line.optionKeys?.length ? line.optionKeys : ["base"];
-    const recipes = await db.recipeLine.findMany({
-      where: { menuItemId: line.itemId, optionKey: { in: keys } },
-      include: { inventoryItem: true },
-    });
-    for (const recipe of recipes) {
-      usage.push({
-        inventoryItemId: recipe.inventoryItemId,
-        name: recipe.inventoryItem.name,
-        unit: recipe.inventoryItem.unit,
-        quantity: dec(recipe.quantity) * line.quantity,
-        unitCostCents: dec(recipe.inventoryItem.unitCostCents),
-      });
-    }
-  }
-  return usage;
-}
-
-export async function applyUsage(
-  db: Db,
-  usage: LineUsage[],
-  direction: "deduct" | "restore",
-  meta: { orderId: string; employeeId?: string | null; businessDate: string; note: string },
-) {
-  for (const use of usage) {
-    const delta = direction === "deduct" ? -use.quantity : use.quantity;
-    if (delta === 0) continue;
-    const updated = await db.inventoryItem.update({
-      where: { id: use.inventoryItemId },
-      data: { quantityOnHand: { increment: delta } },
-    });
-    await db.inventoryAdjustment.create({
-      data: {
-        inventoryItemId: use.inventoryItemId,
-        employeeId: meta.employeeId ?? null,
-        delta,
-        quantityAfter: updated.quantityOnHand,
-        reason: direction === "deduct" ? "ORDER" : "CANCEL",
-        note: meta.note,
-        orderId: meta.orderId,
-        businessDate: meta.businessDate,
-      },
-    });
-  }
 }
 
 export async function adjustInventory(input: {

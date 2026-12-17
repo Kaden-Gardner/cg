@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Channel, OrderStatus, Prisma } from "@prisma/client";
 import { channelFeeCents, orderNetCents, taxCents } from "./money";
-import { applyUsage, costSelection, resolveUsage } from "./inventory";
+import { costSelection } from "./inventory";
 import { quote } from "./pricing";
 import { prisma, dec } from "./prisma";
 import { toMenuItem } from "./menu-record";
@@ -10,7 +10,7 @@ import type { LineSnapshot, OrderStatus as PublicStatus, StatusEvent } from "./t
 import { businessDate, isIsoDate, TRUCK_TIME_ZONE } from "./dates";
 import { publishOrders } from "./events";
 import { notifyNewOrder } from "./notify";
-import { planStockAction } from "./stock";
+import { canAdvance } from "./stock";
 import { applyCompletionLoyalty, pointsEffect, reverseOrderPoints, type LoyaltyInput } from "./loyalty";
 import { formatTicket, parseTicketQuery, TICKET_SPACE } from "./ticket";
 
@@ -221,13 +221,6 @@ export async function createManualSale(input: {
         businessDate: input.businessDate,
       },
     });
-    await applyUsage(tx, priced.lines.flatMap((line) => line.usage), "deduct", {
-      orderId: order.id,
-      employeeId: input.employeeId,
-      businessDate: input.businessDate,
-      note: `Logged ${order.channel} sale ${formatTicket(order.ticketNumber)}`,
-    });
-    await tx.order.update({ where: { id: order.id }, data: { stockDeducted: true } });
     await tx.orderEvent.create({
       data: { orderId: order.id, status: "COMPLETED", note: "Logged sale", employeeId: input.employeeId ?? null },
     });
@@ -263,54 +256,13 @@ export async function advanceOrder(id: string, next: string, employeeId?: string
     const order = await tx.order.findUnique({ where: { id } });
     if (!order) return "missing" as const;
     if (markRefunded && order.status !== "COMPLETED") return "illegal" as const;
-    const settings = await tx.settings.findUnique({ where: { id: 1 } });
-    const action = planStockAction({
-      from: order.status,
-      to: status,
-      stockDeducted: order.stockDeducted,
-      deductOn: settings?.stockDeductOn ?? "COMPLETED",
-    });
-    if (action === "illegal") return "illegal" as const;
-    const usage = await resolveUsage(tx, asLines(order.items));
+    if (!canAdvance(order.status, status)) return "illegal" as const;
     const refunded = markRefunded ? true : order.refunded;
-
-    if (action === "deduct") {
-      const claim = await tx.order.updateMany({
-        where: { id: order.id, status: order.status, stockDeducted: false },
-        data: { status, stockDeducted: true, refunded },
-      });
-      if (claim.count !== 1) return "illegal" as const;
-      const prior = await tx.inventoryAdjustment.findFirst({
-        where: { orderId: order.id, reason: "ORDER" },
-        select: { id: true },
-      });
-      if (!prior) {
-        await applyUsage(tx, usage, "deduct", {
-          orderId: order.id,
-          employeeId,
-          businessDate: order.businessDate,
-          note: `Ticket ${formatTicket(order.ticketNumber)}`,
-        });
-      }
-    } else if (action === "restore") {
-      const claim = await tx.order.updateMany({
-        where: { id: order.id, status: order.status, stockDeducted: true },
-        data: { status, stockDeducted: false, refunded },
-      });
-      if (claim.count !== 1) return "illegal" as const;
-      await applyUsage(tx, usage, "restore", {
-        orderId: order.id,
-        employeeId,
-        businessDate: order.businessDate,
-        note: markRefunded ? `Refunded ${formatTicket(order.ticketNumber)}` : `Cancelled ${formatTicket(order.ticketNumber)}`,
-      });
-    } else {
-      const claim = await tx.order.updateMany({
-        where: { id: order.id, status: order.status },
-        data: { status, refunded },
-      });
-      if (claim.count !== 1) return "illegal" as const;
-    }
+    const claim = await tx.order.updateMany({
+      where: { id: order.id, status: order.status },
+      data: { status, refunded },
+    });
+    if (claim.count !== 1) return "illegal" as const;
 
     let loyaltyNote = "";
     if (status === "COMPLETED") {
@@ -465,15 +417,6 @@ async function eraseOrder(tx: Prisma.TransactionClient, id: string, employeeId?:
     });
   }
   const priorMoves = await tx.inventoryAdjustment.findMany({ where: { orderId: order.id } });
-  if (order.stockDeducted) {
-    const usage = await resolveUsage(tx, asLines(order.items));
-    await applyUsage(tx, usage, "restore", {
-      orderId: order.id,
-      employeeId,
-      businessDate: order.businessDate,
-      note: `Deleted ${label} by ${who}`,
-    });
-  }
   for (const move of priorMoves) {
     const note = `${move.note}${move.note ? " · " : ""}Deleted ${label} by ${who}`.slice(0, 240);
     await tx.inventoryAdjustment.update({ where: { id: move.id }, data: { orderId: null, note } });

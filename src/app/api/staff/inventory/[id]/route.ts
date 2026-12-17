@@ -23,8 +23,33 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     name?: string;
     unit?: string;
     lowStockThreshold?: number;
+    containerMode?: string;
+    containerText?: string;
+    containerAmount?: number;
+    containerUnit?: string;
+    containerNote?: string;
   };
   try {
+    if (input.action === "container") {
+      const crew = await requireCrew();
+      if (!crew) return json({ error: "Crew sign-in required." }, 401);
+      const mode = input.containerMode === "MEASUREMENT" ? "MEASUREMENT" : "WORDS";
+      const allowed = new Set(["LB", "OZ", "G", "KG", "GAL", "QT", "FL_OZ", "L", "COUNT"]);
+      const containerUnit = allowed.has(String(input.containerUnit)) ? String(input.containerUnit) : "COUNT";
+      const containerAmount = Number(input.containerAmount);
+      if (mode === "MEASUREMENT" && !(containerAmount > 0)) return json({ error: "Enter how much is in one container." }, 400);
+      await prisma.inventoryItem.update({
+        where: { id },
+        data: {
+          containerMode: mode,
+          containerText: String(input.containerText ?? "").trim().slice(0, 180),
+          containerAmount: mode === "MEASUREMENT" ? containerAmount : 1,
+          containerUnit: containerUnit as "LB",
+          containerNote: String(input.containerNote ?? "").trim().slice(0, 180),
+        },
+      });
+      return json({ ok: true });
+    }
     if (input.action === "restock" || input.action === "count" || input.action === "waste") {
       const crew = await requireCrew();
       if (!crew) return json({ error: "Crew sign-in required." }, 401);

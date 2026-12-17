@@ -7,7 +7,6 @@ type Fee = { channel: string; label: string; commissionPercent: number; flatFeeC
 type SettingsForm = {
   salesTaxPercent: number;
   salesTaxEnabled: boolean;
-  stockDeductOn: string;
   doordashUrl: string;
   uberEatsUrl: string;
   grubhubUrl: string;
@@ -48,13 +47,6 @@ export function SettingsPanel() {
           <input value={settings.salesTaxPercent} onChange={(event) => setSettings({ ...settings, salesTaxPercent: Number(event.target.value) })} disabled={!settings.salesTaxEnabled} className="deck-input mt-1 disabled:bg-[#f4efe4]" inputMode="decimal" />
         </label>
       </fieldset>
-      <label className="block text-sm font-bold">Deduct stock when
-        <select value={settings.stockDeductOn} onChange={(event) => setSettings({ ...settings, stockDeductOn: event.target.value })} className="deck-input mt-1 font-normal">
-          <option value="COMPLETED">Order is completed</option>
-          <option value="PREPARING">Order is accepted (Start preparing)</option>
-        </select>
-      </label>
-      <p className="text-sm text-muted">Completing an order still deducts if stock was not taken earlier. Cancelling or refunding a completed order puts the ingredients back. A ticket is never deducted twice.</p>
       <fieldset className="rounded-2xl border border-navy/10 p-4">
         <legend className="px-1 font-serif text-xl text-navy">Points promo</legend>
         <p className="text-sm text-muted">Off by default. When it&apos;s on, a ready ticket can award this many points instead of the points the items would earn. It can&apos;t be combined with using points.</p>

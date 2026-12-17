@@ -17,7 +17,6 @@ export async function GET() {
     settings: {
       salesTaxPercent: dec(settings?.salesTaxPercent),
       salesTaxEnabled: Boolean(settings?.salesTaxEnabled),
-      stockDeductOn: settings?.stockDeductOn ?? "COMPLETED",
       ratioBasis: settings?.ratioBasis ?? "NET",
       timeZone: settings?.timeZone ?? TRUCK_TIME_ZONE,
       doordashUrl: settings?.doordashUrl ?? "",
@@ -64,7 +63,6 @@ export async function PUT(req: Request) {
       data: {
         salesTaxPercent: Number(settings.salesTaxPercent ?? 0),
         salesTaxEnabled: settings.salesTaxEnabled === true || settings.salesTaxEnabled === "true",
-        stockDeductOn: settings.stockDeductOn === "PREPARING" ? "PREPARING" : "COMPLETED",
         ratioBasis: settings.ratioBasis === "GROSS" ? "GROSS" : "NET",
         timeZone: TRUCK_TIME_ZONE,
         doordashUrl: String(settings.doordashUrl ?? "").slice(0, 300),

@@ -34,12 +34,12 @@ export function RecipesPanel({ manager }: { manager: boolean }) {
 
   async function save() {
     await fetch(`/api/staff/recipes/${itemId}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines }) });
-    setSaved("Recipe saved. New orders use these amounts, including modifiers.");
+    setSaved("Recipe saved. Crew can read these amounts on the ticket. Stock is not changed.");
   }
 
   return (
     <div className="space-y-3">
-      <p className="max-w-3xl text-sm text-muted">Each line is an ingredient quantity for a menu item. Option keys cover the base recipe and upgrades: base, mini, double, bacon, pocket, drink, mini-drink, side:beach-stix, mini-side:beach-stix, meat:sausage, meat:ham. Mini replaces base. Double Decker adds the double lines. Completed orders deduct every matching line.</p>
+      <p className="max-w-3xl text-sm text-muted" data-testid="recipe-note">A recipe is a training card. Each line is how much of an ingredient goes into one menu item. It is not taken out of inventory. Option keys cover the base recipe and upgrades: base, mini, double, bacon, pocket, drink, mini-drink, side:beach-stix, mini-side:beach-stix, meat:sausage, meat:ham. Mini replaces base. Double Decker adds the double lines.</p>
       <select value={itemId} onChange={(event) => void open(event.target.value)} className="deck-input max-w-md">
         <option value="">Choose a menu item</option>
         {menu.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
