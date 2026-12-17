@@ -126,8 +126,11 @@ export async function allocateTicketNumber(tx: Prisma.TransactionClient): Promis
   throw new OrderError("Every ticket number from 0000 to FFFF is already in use.");
 }
 
-export async function createSiteOrder(body: unknown, customerId: string) {
-  if (!customerId) throw new OrderError("Sign in to send a pickup order.");
+export async function createSiteOrder(
+  body: unknown,
+  actor: { customerId: string } | { guestVisitId: string; guestNumber: number },
+) {
+  if (!("customerId" in actor) && !("guestVisitId" in actor)) throw new OrderError("Sign in, or continue as a guest, to send a pickup order.");
   if (!body || typeof body !== "object") throw new OrderError("That order couldn't be read.");
   const input = body as { customerName?: unknown; phone?: unknown; pickupNote?: unknown; items?: unknown };
   const customerName = cleanText(input.customerName, 60);
@@ -158,7 +161,9 @@ export async function createSiteOrder(body: unknown, customerId: string) {
         netCents: priced.net,
         costCents: priced.costCents,
         totalCents: priced.totalCents,
-        customerId,
+        customerId: "customerId" in actor ? actor.customerId : null,
+        guestVisitId: "guestVisitId" in actor ? actor.guestVisitId : null,
+        guestNumber: "guestNumber" in actor ? actor.guestNumber : null,
         items: priced.lines,
         businessDate: day,
       },
@@ -499,6 +504,33 @@ export async function deleteOrders(input: { ids: string[] | "all"; employeeId?: 
   });
   publishOrders();
   return result;
+}
+
+const OPEN_STATUSES = ["RECEIVED", "PREPARING", "READY"] as const;
+
+export async function listOpenTickets(where: Prisma.OrderWhereInput) {
+  const orders = await prisma.order.findMany({
+    where: { AND: [where, { refunded: false, status: { in: [...OPEN_STATUSES] } }] },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+  });
+  return orders.map((order) => {
+    const presented = presentOrder(order);
+    return {
+      id: presented.id,
+      ticket: presented.ticket,
+      status: presented.status,
+      customerName: presented.customerName,
+      totalCents: presented.totalCents,
+      createdAt: presented.createdAt,
+      items: presented.items.map((item) => ({
+        name: item.name,
+        quantity: item.quantity,
+        lineCents: item.lineCents,
+        details: item.details,
+      })),
+    };
+  });
 }
 
 export async function resetTicketCounter() {

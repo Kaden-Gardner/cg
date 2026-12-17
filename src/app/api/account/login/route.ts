@@ -1,4 +1,5 @@
 import { AccountError, loginCustomer, openCustomerSession, publicCustomer } from "@/lib/customer-auth";
+import { endGuestVisit } from "@/lib/guest";
 import { assertWriteOrigin, clientIp, json, logSafe, rateLimit, readJson } from "@/lib/http";
 
 export const runtime = "nodejs";
@@ -17,11 +18,8 @@ export async function POST(req: Request) {
   try {
     const customer = await loginCustomer(String(input.email ?? ""), String(input.password ?? ""));
     const cookie = await openCustomerSession(customer.id, req);
-    return json(
-      { customer: publicCustomer(customer) },
-      200,
-      { "Set-Cookie": cookie },
-    );
+    const guestClear = await endGuestVisit(req);
+    return json({ customer: publicCustomer(customer) }, 200, { "Set-Cookie": cookie }, [guestClear]);
   } catch (error) {
     if (error instanceof AccountError) return json({ error: error.message }, 401);
     logSafe(error);

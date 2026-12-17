@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { money } from "@/lib/format";
-import { TokenMark } from "./TokenMark";
+import { SiteFrame } from "./SiteFrame";
 import { PUBLIC_CATEGORIES, categoryTone, type MenuItem } from "@/lib/menu";
 import { DRINKS, SIDES, emptySelection, priceFields, quote, type Selection } from "@/lib/pricing";
 import type { PublicSiteData } from "@/lib/public";
@@ -18,7 +18,6 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
   const router = useRouter();
   const taps = useRef<number[]>([]);
   const items = data.items;
-  const [menuOpen, setMenuOpen] = useState(false);
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [bermudaOpen, setBermudaOpen] = useState(false);
@@ -29,7 +28,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [customer, setCustomer] = useState<{ code: string } | null>(null);
+  const [visitor, setVisitor] = useState<"loading" | { kind: "customer"; code: string } | { kind: "guest"; number: number } | null>("loading");
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [authEmail, setAuthEmail] = useState("");
@@ -40,12 +39,16 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
 
   useEffect(() => {
     fetch("/api/account/me", { cache: "no-store" }).then(async (res) => {
-      if (!res.ok) return;
-      const data = (await res.json()) as { customer?: { code: string } };
-      if (!data.customer) return;
-      setCustomer(data.customer);
-    }).catch(() => undefined);
+      const data = (await res.json()) as { visitor?: { kind: "customer"; code: string } | { kind: "guest"; number: number } | null };
+      setVisitor(data.visitor ?? null);
+    }).catch(() => setVisitor(null));
   }, []);
+
+  useEffect(() => {
+    if (visitor && typeof visitor === "object" && visitor.kind === "guest") {
+      setName((current) => current || `Guest ${visitor.number}`);
+    }
+  }, [visitor]);
 
   useEffect(() => {
     try {
@@ -109,7 +112,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
 
   async function submit() {
     setError("");
-    if (!customer) {
+    if (!visitor || visitor === "loading") {
       setAuthOpen(true);
       setAuthError("");
       return;
@@ -153,7 +156,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
       setAuthError(data.error || "That didn't work.");
       return;
     }
-    setCustomer(data.customer);
+    setVisitor({ kind: "customer", code: data.customer.code });
     setAuthPassword("");
     setAuthAgree(false);
     setAuthOpen(false);
@@ -166,45 +169,26 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
     data.settings.otherDeliveryUrl && { href: data.settings.otherDeliveryUrl, title: data.settings.otherDeliveryName || "Delivery", copy: "Another way to get Captain G's delivered.", icon: "📦", tone: "bg-sky-50 text-blue-700", cta: "Order for delivery →" },
   ].filter((link): link is { href: string; title: string; copy: string; icon: string; tone: string; cta: string } => Boolean(link));
 
-  return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-amber-300/30 bg-white/90 shadow-sm backdrop-blur-md">
-        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <a href="#home" onClick={onLogoClick} className="flex min-w-0 items-center gap-3">
-            <img src="/logo.png" alt="Captain G's — SS Retirement Logo" className="h-14 w-auto shrink-0 object-contain sm:h-16" />
-            <span className="min-w-0">
-              <span className="font-serif-warm block truncate text-xl font-bold leading-tight text-primary-warm sm:text-2xl">CAPTAIN G&apos;S</span>
-              <span className="font-handwritten block truncate text-base leading-none text-fire-warm sm:text-lg">Breakfast, Lunch & Good Vibes</span>
-            </span>
-          </a>
-          <nav className="hidden items-center gap-6 text-sm font-semibold text-primary-warm md:flex">
-            <a href="#home" className="hover:text-amber-600">Home</a>
-            <a href="#menu" className="hover:text-amber-600">See Our Menu</a>
-            <a href="#truck" className="hover:text-amber-600">SS Retirement</a>
-            <a href="#order" className="hover:text-amber-600">Order Online</a>
-            <a href="#about" className="hover:text-amber-600">About Us</a>
-            <a href="#reviews" className="hover:text-amber-600">Reviews</a>
-            <Link href="/account" className="hover:text-amber-600">{customer ? "Account" : "Sign in"}</Link>
-          </nav>
-          <div className="flex items-center gap-2">
-            <Link href="/account" className="rounded-full border border-amber-400/60 px-3 py-2 text-sm font-bold text-primary-warm md:hidden">{customer ? "Account" : "Sign in"}</Link>
-            <button type="button" onClick={() => setCartOpen(true)} className="hidden items-center gap-1.5 rounded-full bg-fire-warm px-5 py-2.5 text-sm font-bold text-white shadow-md sm:inline-flex">
-              Order Online{count > 0 ? ` · ${count}` : ""}
-            </button>
-            <button type="button" aria-label="Toggle Menu" onClick={() => setMenuOpen((open) => !open)} className="rounded-2xl bg-accent-soft p-2.5 font-bold text-primary-warm md:hidden">
-              <svg className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
-            </button>
-          </div>
-        </div>
-        {menuOpen && (
-          <div className="space-y-2 border-t border-amber-200/50 bg-white/95 px-5 py-4 text-sm font-semibold text-primary-warm md:hidden">
-            {[["#home", "Home"], ["#menu", "See Our Menu"], ["#truck", "SS Retirement"], ["#order", "Order Online"], ["#about", "About Us"], ["#reviews", "Reviews & Socials"], ["/account", customer ? "Account" : "Sign in"]].map(([href, label]) => (
-              <a key={href} href={href} onClick={() => setMenuOpen(false)} className="block rounded-xl px-3 py-2 hover:bg-amber-50">{label}</a>
-            ))}
-          </div>
-        )}
-      </header>
+  async function seeTheSite() {
+    const res = await fetch("/api/guest/start", { method: "POST" });
+    const data = (await res.json()) as { guest?: { number: number }; error?: string };
+    if (!res.ok || !data.guest) {
+      setError(data.error || "Couldn't start a guest visit.");
+      return;
+    }
+    setVisitor({ kind: "guest", number: data.guest.number });
+    setName(`Guest ${data.guest.number}`);
+  }
 
+  return (
+    <>
+    <SiteFrame
+      hashNav
+      accountLabel={visitor && visitor !== "loading" ? "Account" : "Sign in"}
+      orderCount={count}
+      onOrder={() => setCartOpen(true)}
+      onLogoClick={onLogoClick}
+    >
       <main>
         <section id="home" className="mx-auto max-w-7xl space-y-12 px-4 pb-12 pt-10 sm:px-6 sm:pt-16 lg:px-8">
           <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
@@ -401,19 +385,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
         </section>
       </main>
 
-      <footer className="mt-8 bg-navy-warm text-sky-100/80">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-10 sm:flex-row sm:px-6 lg:px-8">
-          <div className="text-center sm:text-left">
-            <div className="font-serif-warm text-xl font-bold text-white">CAPTAIN G&apos;S</div>
-            <div className="text-xs text-sky-200/70">Breakfast, Lunch & SS Retirement</div>
-          </div>
-          <div className="flex flex-col items-center gap-2 text-xs text-sky-200/70">
-            <Link href="/terms" className="font-semibold text-amber-200">Terms of Service and Privacy Policy</Link>
-            <span>© 2026 Captain G&apos;s. All rights reserved.</span>
-          </div>
-          <Link href="/staff" aria-label="Crew deck" className="inline-flex h-7 w-7 items-center justify-center rounded-full text-white/25 hover:text-amber-200">⚓</Link>
-        </div>
-      </footer>
+    </SiteFrame>
 
       {count > 0 && !cartOpen && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-amber-300/40 bg-white p-3 md:hidden">
@@ -434,8 +406,8 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
             <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
               <div className="rounded-3xl border border-gold/40 bg-amber-50 px-4 py-3 text-sm">
                 <p className="font-bold text-primary-warm">Pick up at the truck, pay at the truck</p>
-                <p className="mt-1 flex items-start gap-2 text-muted-warm"><TokenMark value={1} className="mt-0.5 h-8 w-8 shrink-0" />No card and no online payment. Sign in to send the order. Points are redeemed at the truck, not here.</p>
-              {customer && <p className="mt-2 font-semibold text-primary-warm">Signed in. Your window code is {customer.code}.</p>}
+                <p className="mt-1 text-muted-warm">No card and no online payment. Points are redeemed at the truck, not here.{visitor && visitor !== "loading" && visitor.kind === "guest" ? " Create an account if you want to earn points." : ""}</p>
+                {visitor && visitor !== "loading" && visitor.kind === "customer" && <p className="mt-2 font-semibold text-primary-warm">Signed in. Your window code is {visitor.code}.</p>}
               </div>
               {quoted.map(({ line, priced }) => (
                 <div key={line.lineId} className="cozy-card p-4">
@@ -457,7 +429,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
               <div className="mb-1 flex justify-between text-sm"><span>Food</span><span>{money(gross)}</span></div>
               {tax > 0 && <div className="mb-1 flex justify-between text-sm"><span>Sales tax ({data.settings.salesTaxPercent}%)</span><span>{money(tax)}</span></div>}
               <div className="mb-3 flex justify-between font-serif-warm text-2xl font-bold"><span>Pay at the truck</span><span>{money(gross + tax)}</span></div>
-              <button type="button" data-testid="send-order" disabled={sending || quoted.length === 0} onClick={() => void submit()} className="w-full rounded-full bg-fire-warm py-3.5 font-bold text-white disabled:opacity-50">{sending ? "Sending…" : customer ? "Send pickup order" : "Sign in to order"}</button>
+              <button type="button" data-testid="send-order" disabled={sending || quoted.length === 0} onClick={() => void submit()} className="w-full rounded-full bg-fire-warm py-3.5 font-bold text-white disabled:opacity-50">{sending ? "Sending…" : visitor && visitor !== "loading" ? "Send pickup order" : "Sign in to order"}</button>
             </div>
           </aside>
         </div>
@@ -491,7 +463,21 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
           </form>
         </div>
       )}
-    </div>
+      {visitor === null && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#faf7f0]/80 px-4 backdrop-blur-sm" data-testid="welcome-gate">
+          <div className="cozy-card w-full max-w-md space-y-5 p-8 text-center shadow-[0_24px_50px_-28px_rgba(15,37,68,0.55)]">
+            <img src="/logo.png" alt="Captain G's" className="mx-auto h-20 w-auto" />
+            <p className="font-handwritten text-4xl text-fire-warm">Welcome aboard</p>
+            <h2 className="text-3xl font-bold text-primary-warm">How would you like to come in?</h2>
+            <p className="text-sm text-muted-warm">Ordering needs a guest visit or an account. Guests get a name for this browser session. Accounts earn points.</p>
+            {error && <p className="text-sm font-semibold text-fire-warm">{error}</p>}
+            <button type="button" data-testid="see-the-site" onClick={() => void seeTheSite()} className="w-full rounded-full bg-navy-warm py-3.5 font-bold text-amber-300">See the site</button>
+            <Link href="/account" className="block w-full rounded-full bg-fire-warm py-3.5 font-bold text-white">Log in</Link>
+            <Link href="/account?signup=1" className="block text-sm font-bold text-royal-warm">Create an account</Link>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

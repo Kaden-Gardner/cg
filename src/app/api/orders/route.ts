@@ -1,4 +1,5 @@
 import { customerFromRequest } from "@/lib/customer-auth";
+import { guestFromRequest } from "@/lib/guest";
 import { assertWriteOrigin, clientIp, json, logSafe, rateLimit, readJson } from "@/lib/http";
 import { createSiteOrder, OrderError } from "@/lib/orders";
 import { ensureSeed } from "@/lib/seed";
@@ -18,8 +19,12 @@ export async function POST(req: Request) {
   try {
     await ensureSeed();
     const customer = await customerFromRequest(req);
-    if (!customer) return json({ error: "Sign in to send a pickup order." }, 401);
-    const order = await createSiteOrder(body.value, customer.id);
+    const guest = customer ? null : await guestFromRequest(req);
+    if (!customer && !guest) return json({ error: "Sign in, or continue as a guest, to send a pickup order." }, 401);
+    const order = await createSiteOrder(
+      body.value,
+      customer ? { customerId: customer.id } : { guestVisitId: guest!.id, guestNumber: guest!.number },
+    );
     return json(order, 201);
   } catch (error) {
     if (error instanceof OrderError) return json({ error: error.message }, 400);

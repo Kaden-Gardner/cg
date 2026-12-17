@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { money, STATUS_LABEL } from "@/lib/format";
 import type { OrderStatus, PublicOrder } from "@/lib/types";
+import { SiteFrame } from "./SiteFrame";
 
 const STEPS: OrderStatus[] = ["received", "preparing", "ready", "completed"];
 
@@ -38,11 +39,8 @@ export function TicketStatus({ token }: { token: string }) {
   }, [token]);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col px-4 py-8 sm:py-12">
-      <Link href="/" className="mb-6 flex items-center gap-3">
-        <img src="/logo.png" alt="Captain G's" className="h-14 w-auto" />
-        <span className="font-serif text-xl font-bold text-navy">CAPTAIN G&apos;S</span>
-      </Link>
+    <SiteFrame>
+    <main className="mx-auto flex min-h-[70vh] max-w-xl flex-col px-4 py-8 sm:py-12">
       {missing && (
         <div className="cozy-card p-8 text-center">
           <h1 className="text-3xl font-bold text-navy">Ticket not found</h1>
@@ -102,5 +100,6 @@ export function TicketStatus({ token }: { token: string }) {
         </div>
       )}
     </main>
+    </SiteFrame>
   );
 }

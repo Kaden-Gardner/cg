@@ -226,6 +226,9 @@ model Order {
   refunded        Boolean     @default(false)
   customerId      String?
   customer        Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  guestVisitId    String?
+  guestVisit      GuestVisit? @relation(fields: [guestVisitId], references: [id], onDelete: SetNull)
+  guestNumber     Int?
   customerCode    String?
   pointsAwarded   Int         @default(0)
   pointsRedeemed  Int         @default(0)
@@ -241,6 +244,19 @@ model Order {
   @@index([status])
   @@index([createdAt])
   @@index([customerId])
+  @@index([guestVisitId])
+  @@index([guestNumber])
+}
+
+model GuestVisit {
+  id        String   @id @default(cuid())
+  number    Int
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  orders    Order[]
+
+  @@index([number, expiresAt])
 }
 
 enum PointsKind {

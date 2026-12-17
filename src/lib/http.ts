@@ -28,15 +28,14 @@ export function rateLimit(key: string, limit: number, windowMs: number): boolean
   return true;
 }
 
-export function json(data: unknown, status = 200, headers?: Record<string, string>): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      ...headers,
-    },
+export function json(data: unknown, status = 200, headers?: Record<string, string>, cookies?: string[]): Response {
+  const head = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...headers,
   });
+  for (const cookie of cookies ?? []) head.append("Set-Cookie", cookie);
+  return new Response(JSON.stringify(data), { status, headers: head });
 }
 
 export function assertWriteOrigin(req: Request): Response | null {

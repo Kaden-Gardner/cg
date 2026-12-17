@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { SiteFrame } from "@/components/SiteFrame";
 
 export const metadata: Metadata = {
   title: "Terms of Service and Privacy Policy — Captain G's",
@@ -7,9 +8,9 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
+    <SiteFrame accountLabel="Sign in">
     <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
-      <Link href="/" className="font-serif-warm text-2xl font-bold text-primary-warm">CAPTAIN G&apos;S</Link>
-      <p className="mt-8 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-primary-warm">This is a plain-language summary of how Captain G&apos;s handles an account. It is not a long legal contract.</p>
+      <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-primary-warm">This is a plain-language summary of how Captain G&apos;s handles an account. It is not a long legal contract.</p>
       <h1 className="mt-6 font-serif-warm text-4xl font-bold text-primary-warm">Terms of Service and Privacy Policy</h1>
       <p className="mt-2 text-sm text-muted-warm">Effective December 2026</p>
 
@@ -28,12 +29,6 @@ export default function TermsPage() {
 
       <section className="mt-8 space-y-3 text-primary-warm">
         <h2 className="font-serif-warm text-2xl font-bold">Points</h2>
-        <div className="flex gap-2" aria-hidden>
-          <img src="/tokens/token-1.webp" alt="" width={64} height={64} loading="lazy" className="h-14 w-14" />
-          <img src="/tokens/token-5.webp" alt="" width={64} height={64} loading="lazy" className="h-14 w-14" />
-          <img src="/tokens/token-10.webp" alt="" width={64} height={64} loading="lazy" className="h-14 w-14" />
-          <img src="/tokens/token-50.webp" alt="" width={64} height={64} loading="lazy" className="h-14 w-14" />
-        </div>
         <p>Points are earned and used only at the truck, when you show your code. They have no cash value. You can&apos;t spend them online. The truck may change or end the points program.</p>
       </section>
 
@@ -54,5 +49,6 @@ export default function TermsPage() {
 
       <p className="mt-10"><Link href="/" className="font-bold text-royal-warm">Back to the menu</Link></p>
     </main>
+    </SiteFrame>
   );
 }
