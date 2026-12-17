@@ -2,9 +2,9 @@ import { findItem, type MenuItem } from "./menu";
 import { cleanText } from "./text";
 import type { LineSnapshot } from "./types";
 
-export const BACON_ADDON_CENTS = 225;
+export const BACON_ADDON_CENTS = 150;
 export const PARADISE_CENTS = 450;
-export const MINI_MEAL_CENTS = 749;
+export const MINI_MEAL_CENTS = 649;
 
 export const SIDES = [
   { id: "beach-stix", label: "Beach Stix" },

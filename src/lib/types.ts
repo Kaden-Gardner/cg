@@ -46,6 +46,10 @@ export type StaffOrder = PublicOrder & {
   costCents: number;
   refunded: boolean;
   stockDeducted: boolean;
+  customerCode: string;
+  pointsAwarded: number;
+  pointsRedeemed: number;
+  pointsReversed: boolean;
 };
 
 export type StatusEvent = {

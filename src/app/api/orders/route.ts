@@ -1,3 +1,4 @@
+import { customerFromRequest } from "@/lib/customer-auth";
 import { assertWriteOrigin, clientIp, json, logSafe, rateLimit, readJson } from "@/lib/http";
 import { createSiteOrder, OrderError } from "@/lib/orders";
 import { ensureSeed } from "@/lib/seed";
@@ -16,7 +17,9 @@ export async function POST(req: Request) {
   if (!body.ok) return body.response;
   try {
     await ensureSeed();
-    const order = await createSiteOrder(body.value);
+    const customer = await customerFromRequest(req);
+    if (!customer) return json({ error: "Sign in to send a pickup order." }, 401);
+    const order = await createSiteOrder(body.value, customer.id);
     return json(order, 201);
   } catch (error) {
     if (error instanceof OrderError) return json({ error: error.message }, 400);

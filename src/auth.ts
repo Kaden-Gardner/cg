@@ -2,7 +2,9 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
+import { consumeLoginProof } from "@/lib/crew-login";
 import { prisma } from "@/lib/prisma";
+import { twilioConfigured } from "@/lib/twilio";
 
 const googleOn =
   process.env.AUTH_GOOGLE_ENABLED === "true" &&
@@ -18,6 +20,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       credentials: {
         employeeId: { label: "Employee ID" },
         password: { label: "Password" },
+        proof: { label: "Proof" },
       },
       authorize: async (credentials) => {
         const raw = String(credentials?.employeeId ?? "").trim();
@@ -32,6 +35,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!employee) return null;
         const matches = await bcrypt.compare(password, employee.passwordHash);
         if (!matches) return null;
+        if (twilioConfigured()) {
+          if (employee.phone) {
+            const allowed = await consumeLoginProof(employee.id, String(credentials?.proof ?? ""));
+            if (!allowed) return null;
+          } else if (employee.role !== "MANAGER") {
+            return null;
+          }
+        }
         return {
           id: employee.id,
           email: employee.email,

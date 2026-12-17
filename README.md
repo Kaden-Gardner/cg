@@ -59,6 +59,7 @@ In Vercel: **Settings → Environment Variables**. Add these for Production (and
 | `RESEND_API_KEY` and `EMAIL_FROM` | Only for email | From [Resend](https://resend.com). `EMAIL_FROM` must be an address Resend lets you send from. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Instead of Resend | Use these if you already have mailbox SMTP. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Only for phone push alerts | See below. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` | Only for text-message sign-in | See below. Until all three are set, crew sign-in stays password-only. |
 | `AUTH_GOOGLE_ENABLED` | No | Leave as `false`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | Only if you turn Google sign-in on. |
 
@@ -84,12 +85,29 @@ npm run db:seed
 1. Open the site.
 2. Go to the crew deck by tapping the logo in the header **five times quickly**, or by tapping the faint anchor at the bottom right of the footer. The little **△** under the menu is the Bermuda menu, not the crew deck.
 3. Sign in with `SEED_MANAGER_EMPLOYEE_ID` and `SEED_MANAGER_PASSWORD`.
-4. Open **Team** and add each employee: Employee ID, name, email, and a password. Role is Crew or Manager.
+4. Open **Team** and add each employee: Employee ID, name, email, mobile phone, and a password. Role is Crew or Manager. The phone is what receives the sign-in text.
 5. Open **Settings** and set the sales tax rate, when stock should be deducted, the delivery-app links, and each channel's fees.
 6. Open **Menu** to change sale prices, including Double Decker, Paradise Combo, Mini Meal, and bacon.
 7. Open **Recipes** if a menu item should use different amounts of inventory.
 
 Delivery buttons on the public site stay hidden until you paste a URL in Settings.
+
+## Text-message sign-in (Twilio Verify)
+
+Crew sign-in asks for a 6-digit text code after the employee ID and password, once Twilio is configured. The code expires in 10 minutes. Each person can be sent 3 codes in 10 minutes, and each code allows 5 tries.
+
+1. In [Twilio](https://www.twilio.com), create an account and a **Verify** service.
+2. In Vercel, open the `cg` project → **Settings → Environment Variables**. Add these three for Production (and Preview, if you use it), then redeploy:
+   - `TWILIO_ACCOUNT_SID`
+   - `TWILIO_AUTH_TOKEN`
+   - `TWILIO_VERIFY_SERVICE_SID`
+3. In the crew deck, open **Team** and save a mobile number for each person. A 10-digit US number is enough.
+
+Until every one of those three variables is set, nobody is locked out: sign-in stays employee ID and password, and managers see a banner that says SMS verification isn't active yet.
+
+If the keys are set and a manager has no phone on file, that manager can still sign in with a password and sees a warning to add their number. Anyone else without a phone is asked to have a manager add it. They are not signed in.
+
+Customers do not use this. Customer accounts are email and password. Points are awarded and redeemed by the crew at the truck, from the customer code on the account page. Online checkout does not spend points.
 
 ## Phone alerts (optional)
 

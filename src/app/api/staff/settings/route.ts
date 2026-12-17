@@ -24,6 +24,8 @@ export async function GET() {
       grubhubUrl: settings?.grubhubUrl ?? "",
       otherDeliveryName: settings?.otherDeliveryName ?? "",
       otherDeliveryUrl: settings?.otherDeliveryUrl ?? "",
+      pointsPromoEnabled: Boolean(settings?.pointsPromoEnabled),
+      pointsPromo: settings?.pointsPromo ?? 50,
     },
     fees: fees.map((fee) => ({
       channel: fee.channel,
@@ -69,6 +71,8 @@ export async function PUT(req: Request) {
         grubhubUrl: String(settings.grubhubUrl ?? "").slice(0, 300),
         otherDeliveryName: String(settings.otherDeliveryName ?? "").slice(0, 40),
         otherDeliveryUrl: String(settings.otherDeliveryUrl ?? "").slice(0, 300),
+        pointsPromoEnabled: settings.pointsPromoEnabled === true || settings.pointsPromoEnabled === "true",
+        pointsPromo: Math.min(500, Math.max(1, Math.round(Number(settings.pointsPromo ?? 50)) || 50)),
       },
     });
   }

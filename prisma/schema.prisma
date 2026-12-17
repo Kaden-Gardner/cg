@@ -47,21 +47,24 @@ enum AdjustmentReason {
 }
 
 model Employee {
-  id            String             @id @default(cuid())
-  employeeId    String             @unique
-  email         String             @unique
-  name          String
-  passwordHash  String
-  role          Role
-  active        Boolean            @default(true)
-  notifyEmail   Boolean            @default(false)
-  notifyPush     Boolean            @default(false)
-  sessionVersion Int                @default(0)
-  createdAt     DateTime           @default(now())
-  pushes        PushSubscription[]
-  resets        PasswordReset[]
-  adjustments   InventoryAdjustment[]
-  orderEvents   OrderEvent[]
+  id             String                @id @default(cuid())
+  employeeId     String                @unique
+  email          String                @unique
+  phone          String?
+  name           String
+  passwordHash   String
+  role           Role
+  active         Boolean               @default(true)
+  notifyEmail    Boolean               @default(false)
+  notifyPush     Boolean               @default(false)
+  sessionVersion Int                   @default(0)
+  createdAt      DateTime              @default(now())
+  pushes         PushSubscription[]
+  resets         PasswordReset[]
+  adjustments    InventoryAdjustment[]
+  orderEvents    OrderEvent[]
+  challenges     CrewLoginChallenge[]
+  ledger         PointsLedger[]
 }
 
 model PasswordReset {
@@ -96,6 +99,8 @@ model Settings {
   grubhubUrl         String      @default("")
   otherDeliveryName  String      @default("")
   otherDeliveryUrl   String      @default("")
+  pointsPromoEnabled Boolean     @default(false)
+  pointsPromo        Int         @default(50)
 }
 
 model ChannelFee {
@@ -218,16 +223,86 @@ model Order {
   costCents      Int
   totalCents     Int
   stockDeducted  Boolean     @default(false)
-  refunded       Boolean     @default(false)
-  items          Json
-  businessDate   String
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
-  events         OrderEvent[]
+  refunded        Boolean     @default(false)
+  customerId      String?
+  customer        Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerCode    String?
+  pointsAwarded   Int         @default(0)
+  pointsRedeemed  Int         @default(0)
+  pointsReversed  Boolean     @default(false)
+  items           Json
+  businessDate    String
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  events          OrderEvent[]
+  ledger          PointsLedger[]
 
   @@index([businessDate])
   @@index([status])
   @@index([createdAt])
+  @@index([customerId])
+}
+
+enum PointsKind {
+  AWARD
+  REDEEM
+  AWARD_REVERSAL
+  REDEEM_REVERSAL
+}
+
+model Customer {
+  id            String            @id @default(cuid())
+  email         String            @unique
+  name          String
+  passwordHash  String
+  code          String            @unique
+  pointsBalance Int               @default(0)
+  createdAt     DateTime          @default(now())
+  sessions      CustomerSession[]
+  orders        Order[]
+  ledger        PointsLedger[]
+}
+
+model CustomerSession {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([customerId])
+}
+
+model PointsLedger {
+  id         String     @id @default(cuid())
+  customerId String
+  customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orderId    String
+  order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  employeeId String?
+  employee   Employee?  @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  kind       PointsKind
+  points     Int
+  note       String     @default("")
+  createdAt  DateTime   @default(now())
+
+  @@unique([orderId, kind])
+  @@index([customerId, createdAt])
+}
+
+model CrewLoginChallenge {
+  id         String    @id @default(cuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  approvedAt DateTime?
+  consumedAt DateTime?
+  proofHash  String?   @unique
+  createdAt  DateTime  @default(now())
+
+  @@index([employeeId, createdAt])
 }
 
 model OrderEvent {

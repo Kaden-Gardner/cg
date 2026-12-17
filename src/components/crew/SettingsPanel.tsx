@@ -13,6 +13,8 @@ type SettingsForm = {
   grubhubUrl: string;
   otherDeliveryName: string;
   otherDeliveryUrl: string;
+  pointsPromoEnabled: boolean;
+  pointsPromo: number;
 };
 
 export function SettingsPanel() {
@@ -53,6 +55,17 @@ export function SettingsPanel() {
         </select>
       </label>
       <p className="text-sm text-muted">Completing an order still deducts if stock was not taken earlier. Cancelling or refunding a completed order puts the ingredients back. A ticket is never deducted twice.</p>
+      <fieldset className="rounded-2xl border border-navy/10 p-4">
+        <legend className="px-1 font-serif text-xl text-navy">Points promo</legend>
+        <p className="text-sm text-muted">Off by default. When it&apos;s on, a ready ticket can award this many points instead of the usual 1, 5, or 10. It can&apos;t be combined with using points.</p>
+        <label className="mt-3 flex items-center gap-2 text-sm font-bold">
+          <input type="checkbox" checked={settings.pointsPromoEnabled} onChange={(event) => setSettings({ ...settings, pointsPromoEnabled: event.target.checked })} />
+          Allow the promo on tickets
+        </label>
+        <label className="mt-3 block text-sm font-bold">Promo points
+          <input type="number" min={1} max={500} value={settings.pointsPromo} onChange={(event) => setSettings({ ...settings, pointsPromo: Number(event.target.value) })} className="deck-input mt-1 font-normal" />
+        </label>
+      </fieldset>
       <label className="block text-sm font-bold">DoorDash URL<input value={settings.doordashUrl} onChange={(event) => setSettings({ ...settings, doordashUrl: event.target.value })} className="deck-input mt-1 font-normal" /></label>
       <label className="block text-sm font-bold">Uber Eats URL<input value={settings.uberEatsUrl} onChange={(event) => setSettings({ ...settings, uberEatsUrl: event.target.value })} className="deck-input mt-1 font-normal" /></label>
       <label className="block text-sm font-bold">Grubhub URL<input value={settings.grubhubUrl} onChange={(event) => setSettings({ ...settings, grubhubUrl: event.target.value })} className="deck-input mt-1 font-normal" /></label>

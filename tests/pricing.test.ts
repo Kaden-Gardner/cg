@@ -29,8 +29,8 @@ test("commodore double paradise bacon prices the upgrades", () => {
   }));
   assert.equal(priced.ok, true);
   if (!priced.ok) return;
-  assert.equal(priced.line.unitCents, 999 + 325 + 450 + 225);
-  assert.equal(priced.line.lineCents, 1999);
+  assert.equal(priced.line.unitCents, 849 + 250 + 450 + 150);
+  assert.equal(priced.line.lineCents, 1699);
   assert.ok(priced.line.details.includes("Double Decker"));
   assert.ok(priced.line.details.includes("Paradise Combo"));
   assert.ok(priced.line.details.includes("Beach Stix"));
@@ -38,11 +38,11 @@ test("commodore double paradise bacon prices the upgrades", () => {
   assert.ok(priced.line.details.includes("Admiral's Choice Bacon"));
 });
 
-test("bahama double decker is 3.75", () => {
+test("bahama double decker is 2.50", () => {
   const priced = quote(base({ itemId: "bahama-burger", doubleDecker: true }));
   assert.equal(priced.ok, true);
   if (!priced.ok) return;
-  assert.equal(priced.line.unitCents, 1049 + 375);
+  assert.equal(priced.line.unitCents, 849 + 250);
   assert.ok(priced.line.details.includes("Double Decker (2 patties + 2 tortillas)"));
 });
 
@@ -56,7 +56,7 @@ test("mini meal replaces the entree price and can add bacon", () => {
   }));
   assert.equal(priced.ok, true);
   if (!priced.ok) return;
-  assert.equal(priced.line.unitCents, 749 + 225);
+  assert.equal(priced.line.unitCents, 649 + 150);
   assert.ok(priced.line.details.includes("Small Coastal Cob"));
 });
 
@@ -89,7 +89,7 @@ test("breakfast meat and yacht dog pocket style are recorded", () => {
   const kolache = quote(base({ itemId: "sunrise-pockets", meat: "sausage", quantity: 2 }));
   assert.equal(kolache.ok, true);
   if (kolache.ok) {
-    assert.equal(kolache.line.lineCents, 499 * 2);
+    assert.equal(kolache.line.lineCents, 425 * 2);
     assert.ok(kolache.line.details.includes("Sausage"));
   }
 });
@@ -100,7 +100,7 @@ test("skipper includes a drink choice and the fixed combo", () => {
   const priced = quote(base({ itemId: "the-skipper", drink: "root-beer" }));
   assert.equal(priced.ok, true);
   if (!priced.ok) return;
-  assert.equal(priced.line.unitCents, 1599);
+  assert.equal(priced.line.unitCents, 1699);
   assert.ok(priced.line.details.includes("Beach Stix"));
   assert.ok(priced.line.details.includes("Root Beer"));
 });
@@ -111,7 +111,7 @@ test("captain g is not orderable and bermuda boardwalk allows both meats", () =>
   assert.equal(burrito.ok, true);
   if (!burrito.ok) return;
   assert.equal(burrito.line.bermuda, true);
-  assert.equal(burrito.line.unitCents, 1349);
+  assert.equal(burrito.line.unitCents, 1299);
   assert.ok(burrito.line.details.includes("Bermuda Style"));
   assert.ok(burrito.line.details.includes("Sausage & Ham"));
 });
@@ -120,8 +120,8 @@ test("presidential suite and soda require a drink", () => {
   assert.equal(quote(base({ itemId: "presidential-suite" })).ok, false);
   const suite = quote(base({ itemId: "presidential-suite", drink: "lemon-lime" }));
   assert.equal(suite.ok, true);
-  if (suite.ok) assert.equal(suite.line.unitCents, 1999);
+  if (suite.ok) assert.equal(suite.line.unitCents, 1899);
   const soda = quote(base({ itemId: "canned-soda", drink: "diet-cola" }));
   assert.equal(soda.ok, true);
-  if (soda.ok) assert.equal(soda.line.unitCents, 199);
+  if (soda.ok) assert.equal(soda.line.unitCents, 200);
 });

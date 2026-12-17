@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { channelLabel } from "@/lib/channels";
 import { elapsedLabel, money, STATUS_LABEL } from "@/lib/format";
 import type { OrderStatus, StaffOrder } from "@/lib/types";
+import { FinishFields, emptyFinish, loyaltyPayload, type FinishDraft } from "./FinishFields";
 import { btnDanger, btnGold, btnPrimary, btnRoyal, Empty, LowStockBanner } from "./ui";
 
 type Me = { notifyEmail: boolean };
@@ -21,6 +22,9 @@ export function Board({ me }: { me: Me }) {
   const [sound, setSound] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [emailOn, setEmailOn] = useState(me.notifyEmail);
+  const [drafts, setDrafts] = useState<Record<string, FinishDraft>>({});
+  const [promoEnabled, setPromoEnabled] = useState(false);
+  const [promoPoints, setPromoPoints] = useState(50);
   const seen = useRef<Set<string> | null>(null);
   const soundRef = useRef(false);
   useEffect(() => { soundRef.current = sound; }, [sound]);
@@ -28,6 +32,15 @@ export function Board({ me }: { me: Me }) {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    fetch("/api/staff/settings", { cache: "no-store" }).then(async (res) => {
+      if (!res.ok) return;
+      const data = (await res.json()) as { settings?: { pointsPromoEnabled?: boolean; pointsPromo?: number } };
+      setPromoEnabled(Boolean(data.settings?.pointsPromoEnabled));
+      setPromoPoints(data.settings?.pointsPromo ?? 50);
+    }).catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     let stop = false;
     const pull = async () => {
@@ -51,8 +64,24 @@ export function Board({ me }: { me: Me }) {
     return () => { stop = true; window.clearInterval(poll); events.close(); };
   }, []);
 
+  function draftFor(id: string) {
+    return drafts[id] ?? emptyFinish();
+  }
+
   async function setStatus(id: string, status: OrderStatus) {
-    await fetch(`/api/staff/orders/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+    const draft = draftFor(id);
+    const res = await fetch(`/api/staff/orders/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, ...(status === "completed" ? loyaltyPayload(draft) : {}) }),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string; balance?: number; shortfall?: number };
+      setDrafts((current) => ({
+        ...current,
+        [id]: { ...draft, message: data.error || "That ticket didn't update.", balance: data.balance, shortfall: data.shortfall },
+      }));
+    }
   }
 
   return (
@@ -100,6 +129,33 @@ export function Board({ me }: { me: Me }) {
                   </ul>
                   {order.pickupNote && <p className="mt-2 rounded-2xl bg-[#f4efe4] px-3 py-2 text-sm">Note: {order.pickupNote}</p>}
                   <p className="mt-2 text-right font-serif text-xl font-bold text-navy">{money(order.totalCents)}</p>
+                  {order.id && order.status !== "ready" && (
+                    <label className="mt-3 block text-sm font-bold text-navy">
+                      Customer code
+                      <input
+                        value={draftFor(order.id).code}
+                        onChange={(event) => {
+                          const id = order.id;
+                          if (!id) return;
+                          const value = event.target.value.toUpperCase();
+                          setDrafts((current) => ({ ...current, [id]: { ...(current[id] ?? emptyFinish()), code: value } }));
+                        }}
+                        placeholder="3FA9C01B"
+                        data-testid="customer-code-slot"
+                        className="deck-input mt-1 font-mono uppercase tracking-[0.18em]"
+                      />
+                    </label>
+                  )}
+                  {order.id && order.status === "ready" && (
+                    <div className="mt-3">
+                      <FinishFields
+                        draft={draftFor(order.id)}
+                        promoEnabled={promoEnabled}
+                        promoPoints={promoPoints}
+                        onChange={(next) => order.id && setDrafts((current) => ({ ...current, [order.id!]: next }))}
+                      />
+                    </div>
+                  )}
                   <div className="mt-3 grid gap-2">
                     {order.status === "received" && <button type="button" onClick={() => order.id && void setStatus(order.id, "preparing")} className={btnRoyal}>Start preparing</button>}
                     {order.status === "preparing" && <button type="button" onClick={() => order.id && void setStatus(order.id, "ready")} className={btnGold}>Mark ready</button>}

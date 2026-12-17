@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { channelLabel } from "@/lib/channels";
 import { money, STATUS_LABEL, when } from "@/lib/format";
 import type { OrderStatus, StaffOrder, StatusEvent } from "@/lib/types";
+import { FinishFields, emptyFinish, loyaltyPayload, type FinishDraft } from "./FinishFields";
 import { btnDanger, btnGold, btnPrimary, btnRoyal, Empty, formatQty, LoadingBlock, StatusPill } from "./ui";
 
 type Movement = { id: string; name: string; unit: string; delta: number; quantityAfter: number; reason: string; note: string; at: string };
@@ -143,7 +144,16 @@ export function History() {
                       {order.ticket}
                     </button>
                   </td>
-                  <td className="font-semibold text-navy">{order.customerName}</td>
+                  <td className="font-semibold text-navy">
+                    {order.customerName}
+                    {(order.customerCode || order.pointsAwarded || order.pointsRedeemed) && (
+                      <p className="text-xs font-normal text-muted">
+                        {order.customerCode ? `Code ${order.customerCode}` : "No code"}
+                        {` · +${order.pointsAwarded} / −${order.pointsRedeemed}`}
+                        {order.pointsReversed ? " · reversed" : ""}
+                      </p>
+                    )}
+                  </td>
                   <td className="text-muted">{order.businessDate}<br />{when(order.createdAt)}</td>
                   <td><StatusPill status={order.status} /></td>
                   <td className="pr-4 font-semibold">{money(order.totalCents)}</td>
@@ -168,6 +178,9 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<FinishDraft>(emptyFinish());
+  const [promoEnabled, setPromoEnabled] = useState(false);
+  const [promoPoints, setPromoPoints] = useState(50);
 
   async function load() {
     const res = await fetch(`/api/staff/orders/${id}`, { cache: "no-store" });
@@ -180,6 +193,12 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
 
   useEffect(() => {
     void load();
+    fetch("/api/staff/settings", { cache: "no-store" }).then(async (res) => {
+      if (!res.ok) return;
+      const data = (await res.json()) as { settings?: { pointsPromoEnabled?: boolean; pointsPromo?: number } };
+      setPromoEnabled(Boolean(data.settings?.pointsPromoEnabled));
+      setPromoPoints(data.settings?.pointsPromo ?? 50);
+    }).catch(() => undefined);
   }, [id]);
 
   useEffect(() => {
@@ -196,12 +215,16 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
     const res = await fetch(`/api/staff/orders/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, ...(status === "completed" ? loyaltyPayload(draft) : {}) }),
     });
-    const data = (await res.json()) as { error?: string };
+    const data = (await res.json()) as { error?: string; balance?: number; shortfall?: number };
     setBusy(false);
     if (!res.ok) {
-      setError(data.error || "That status didn't stick.");
+      const extra = typeof data.balance === "number" && typeof data.shortfall === "number" && data.shortfall > 0
+        ? ` Balance ${data.balance}. Short ${data.shortfall}.`
+        : "";
+      setError((data.error || "That status didn't stick.") + extra);
+      setDraft((current) => ({ ...current, message: data.error || "That status didn't stick.", balance: data.balance, shortfall: data.shortfall }));
       return;
     }
     await load();
@@ -254,6 +277,9 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
               <div><dt className="text-muted">Total</dt><dd className="font-semibold">{money(order.totalCents)}</dd></div>
               <div><dt className="text-muted">Ingredient cost</dt><dd className="font-semibold">{money(order.costCents)}</dd></div>
               <div><dt className="text-muted">Net</dt><dd className="font-semibold">{money(order.netCents)}</dd></div>
+              <div><dt className="text-muted">Customer code</dt><dd className="font-mono font-semibold">{order.customerCode || "—"}</dd></div>
+              <div><dt className="text-muted">Points awarded</dt><dd className="font-semibold">{order.pointsAwarded}{order.pointsReversed ? " (reversed)" : ""}</dd></div>
+              <div><dt className="text-muted">Points redeemed</dt><dd className="font-semibold">{order.pointsRedeemed}{order.pointsReversed && order.pointsRedeemed ? " (reversed)" : ""}</dd></div>
             </dl>
             <section>
               <h3 className="font-serif text-xl text-navy">Status timeline</h3>
@@ -276,6 +302,9 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
                 </ul>
               )}
             </section>
+            {order.status === "ready" && (
+              <FinishFields draft={draft} onChange={setDraft} promoEnabled={promoEnabled} promoPoints={promoPoints} />
+            )}
             <div className="grid gap-2">
               {order.status === "received" && <button type="button" className={btnRoyal} disabled={busy} onClick={() => void setStatus("preparing")}>Start preparing</button>}
               {order.status === "preparing" && <button type="button" className={btnGold} disabled={busy} onClick={() => void setStatus("ready")}>Mark ready</button>}

@@ -16,7 +16,7 @@ import { SettingsPanel } from "./crew/SettingsPanel";
 import { Shell, type Tab } from "./crew/Shell";
 import { TeamPanel } from "./crew/TeamPanel";
 
-type Me = { id: string; employeeId: string; name: string; email: string; role: string; notifyEmail: boolean; notifyPush: boolean };
+type Me = { id: string; employeeId: string; name: string; email: string; role: string; notifyEmail: boolean; notifyPush: boolean; phone: string; smsActive: boolean };
 
 type VisitGate = "checking" | "in" | "out";
 
@@ -31,6 +31,10 @@ export function CrewApp() {
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [google, setGoogle] = useState(false);
+  const [step, setStep] = useState<"password" | "code">("password");
+  const [code, setCode] = useState("");
+  const [challengeId, setChallengeId] = useState("");
+  const [phoneMask, setPhoneMask] = useState("");
 
   useEffect(() => {
     fetch("/api/auth/providers").then(async (res) => {
@@ -83,11 +87,49 @@ export function CrewApp() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    if (step === "code") {
+      const checked = await fetch("/api/auth/crew/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challengeId, code }),
+      });
+      const checkedBody = (await checked.json()) as { error?: string; proof?: string };
+      if (!checked.ok || !checkedBody.proof) {
+        setError(checkedBody.error || "That code isn't right.");
+        return;
+      }
+      const result = await signIn("credentials", { employeeId, password, proof: checkedBody.proof, redirect: false });
+      if (result?.error || !result?.ok) {
+        setError("That code expired. Request a new one.");
+        return;
+      }
+      markCrewVisit(window.sessionStorage);
+      setGate("in");
+      return;
+    }
+    const started = await fetch("/api/auth/crew/challenge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ employeeId, password }),
+    });
+    const startedBody = (await started.json()) as { error?: string; next?: string; challengeId?: string; phoneMask?: string; warning?: string };
+    if (!started.ok) {
+      setError(startedBody.error || "Employee ID or password is incorrect.");
+      return;
+    }
+    if (startedBody.next === "code" && startedBody.challengeId) {
+      setChallengeId(startedBody.challengeId);
+      setPhoneMask(startedBody.phoneMask || "your phone");
+      setCode("");
+      setStep("code");
+      return;
+    }
     const result = await signIn("credentials", { employeeId, password, redirect: false });
     if (result?.error || !result?.ok) {
       setError("Employee ID or password is incorrect.");
       return;
     }
+    if (startedBody.warning) setNote(startedBody.warning);
     markCrewVisit(window.sessionStorage);
     setGate("in");
   }
@@ -121,6 +163,13 @@ export function CrewApp() {
             <h2 className="font-serif text-3xl text-navy">{forgot ? "Reset password" : "Employee sign-in"}</h2>
             {forgot ? (
               <label className="mt-6 block text-sm font-bold text-navy">Email<input value={email} onChange={(event) => setEmail(event.target.value)} type="email" className="deck-input mt-1 font-normal" /></label>
+            ) : step === "code" ? (
+              <>
+                <p className="mt-6 text-sm text-navy">We texted a 6-digit code to {phoneMask}. It expires in 10 minutes.</p>
+                <label className="mt-4 block text-sm font-bold text-navy">Text code
+                  <input data-testid="sms-code" value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" className="deck-input mt-1 font-mono text-lg tracking-[0.3em]" />
+                </label>
+              </>
             ) : (
               <>
                 <label className="mt-6 block text-sm font-bold text-navy">Employee ID<input data-testid="employee-id" value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} autoComplete="username" className="deck-input mt-1 font-normal" /></label>
@@ -128,9 +177,10 @@ export function CrewApp() {
               </>
             )}
             {(error || note) && <p className="mt-3 text-sm font-semibold text-navy">{error || note}</p>}
-            <button type="submit" className="mt-5 w-full rounded-full bg-navy py-3 font-bold text-gold">{forgot ? "Send reset link" : "Sign in"}</button>
-            <button type="button" className="mt-3 w-full text-sm font-semibold text-royal" onClick={() => { setForgot((value) => !value); setError(""); setNote(""); }}>{forgot ? "Back to sign-in" : "Forgot password"}</button>
-            {google && !forgot && <button type="button" className="mt-2 w-full rounded-full border border-navy py-3 text-sm font-bold text-navy" onClick={() => { markCrewVisit(window.sessionStorage); void signIn("google", { callbackUrl: "/staff" }); }}>Sign in with Google</button>}
+            <button type="submit" className="mt-5 w-full rounded-full bg-navy py-3 font-bold text-gold">{forgot ? "Send reset link" : step === "code" ? "Check code" : "Sign in"}</button>
+            {step === "code" && !forgot && <button type="button" className="mt-3 w-full text-sm font-semibold text-royal" onClick={() => { setStep("password"); setError(""); setCode(""); }}>Use a different ID</button>}
+            {step !== "code" && <button type="button" className="mt-3 w-full text-sm font-semibold text-royal" onClick={() => { setForgot((value) => !value); setError(""); setNote(""); }}>{forgot ? "Back to sign-in" : "Forgot password"}</button>}
+            {google && !forgot && step !== "code" && <button type="button" className="mt-2 w-full rounded-full border border-navy py-3 text-sm font-bold text-navy" onClick={() => { markCrewVisit(window.sessionStorage); void signIn("google", { callbackUrl: "/staff" }); }}>Sign in with Google</button>}
           </form>
         </section>
       </main>
@@ -156,6 +206,16 @@ function Deck({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const [tab, setTab] = useState<Tab>("dashboard");
   return (
     <Shell tab={tab} onTab={setTab} me={me} onSignOut={onSignOut}>
+      {manager && !me.smsActive && (
+        <p data-testid="sms-banner" className="mb-4 rounded-2xl bg-gold px-4 py-3 text-sm font-semibold text-navy">
+          SMS verification isn&apos;t active until the Twilio keys are added. Sign-in stays password-only until TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_VERIFY_SERVICE_SID are set in the host settings.
+        </p>
+      )}
+      {manager && me.smsActive && !me.phone && (
+        <p data-testid="sms-phone-warning" className="mb-4 rounded-2xl border border-gold bg-white px-4 py-3 text-sm font-semibold text-navy">
+          Your phone isn&apos;t on file, so sign-in skipped the text code. Add your number in Team. Other crew without a phone can&apos;t sign in until you do.
+        </p>
+      )}
       {tab === "dashboard" && <Dashboard onOpen={setTab} />}
       {tab === "board" && <Board me={me} />}
       {tab === "history" && <History />}

@@ -11,6 +11,7 @@ import { businessDate, isIsoDate } from "./dates";
 import { publishOrders } from "./events";
 import { notifyNewOrder } from "./notify";
 import { planStockAction } from "./stock";
+import { applyCompletionLoyalty, reverseOrderPoints, type LoyaltyInput } from "./loyalty";
 
 export class OrderError extends Error {}
 
@@ -39,6 +40,10 @@ export function presentOrder(order: {
   businessDate: string;
   refunded?: boolean;
   stockDeducted?: boolean;
+  customerCode?: string | null;
+  pointsAwarded?: number;
+  pointsRedeemed?: number;
+  pointsReversed?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -61,6 +66,10 @@ export function presentOrder(order: {
     netCents: order.netCents,
     costCents: order.costCents,
     totalCents: order.totalCents,
+    customerCode: order.customerCode ?? "",
+    pointsAwarded: order.pointsAwarded ?? 0,
+    pointsRedeemed: order.pointsRedeemed ?? 0,
+    pointsReversed: Boolean(order.pointsReversed),
     items: asLines(order.items),
     businessDate: order.businessDate,
     createdAt: order.createdAt.toISOString(),
@@ -100,7 +109,8 @@ async function priceCart(rawItems: unknown[], channel: Channel, orderCount: numb
   return { lines, grossCents, costCents, tax, fees, net, totalCents: grossCents + tax, settings };
 }
 
-export async function createSiteOrder(body: unknown) {
+export async function createSiteOrder(body: unknown, customerId: string) {
+  if (!customerId) throw new OrderError("Sign in to send a pickup order.");
   if (!body || typeof body !== "object") throw new OrderError("That order couldn't be read.");
   const input = body as { customerName?: unknown; phone?: unknown; pickupNote?: unknown; items?: unknown };
   const customerName = cleanText(input.customerName, 60);
@@ -131,6 +141,7 @@ export async function createSiteOrder(body: unknown) {
         netCents: priced.net,
         costCents: priced.costCents,
         totalCents: priced.totalCents,
+        customerId,
         items: priced.lines,
         businessDate: day,
       },
@@ -220,7 +231,7 @@ export async function listRecentOrders() {
   return orders.map(presentOrder);
 }
 
-export async function advanceOrder(id: string, next: string, employeeId?: string | null) {
+export async function advanceOrder(id: string, next: string, employeeId?: string | null, loyalty?: LoyaltyInput) {
   const requested = next.toLowerCase();
   const markRefunded = requested === "refunded";
   const status = (markRefunded ? "CANCELLED" : requested.toUpperCase()) as OrderStatus;
@@ -240,7 +251,6 @@ export async function advanceOrder(id: string, next: string, employeeId?: string
     if (action === "illegal") return "illegal" as const;
     const usage = await resolveUsage(tx, asLines(order.items));
     const refunded = markRefunded ? true : order.refunded;
-    const note = markRefunded ? "Refunded" : status === "CANCELLED" ? "Cancelled" : "";
 
     if (action === "deduct") {
       const claim = await tx.order.updateMany({
@@ -279,6 +289,18 @@ export async function advanceOrder(id: string, next: string, employeeId?: string
       });
       if (claim.count !== 1) return "illegal" as const;
     }
+
+    let loyaltyNote = "";
+    if (status === "COMPLETED") {
+      loyaltyNote = await applyCompletionLoyalty(tx, order, loyalty, employeeId);
+    }
+    if (status === "CANCELLED") await reverseOrderPoints(tx, order.id, employeeId);
+    const hadPoints = order.pointsAwarded > 0 || order.pointsRedeemed > 0;
+    const note = markRefunded
+      ? hadPoints ? "Refunded · points reversed" : "Refunded"
+      : status === "CANCELLED"
+        ? hadPoints ? "Cancelled · points reversed" : "Cancelled"
+        : loyaltyNote;
 
     await tx.orderEvent.create({
       data: { orderId: order.id, status, note, employeeId: employeeId ?? null },
@@ -321,6 +343,7 @@ export async function listOrderHistory(query: {
     const ticketNumber = ticketMatch ? Number(ticketMatch[1]) : null;
     where.OR = [
       { customerName: { contains: q, mode: "insensitive" } },
+      { customerCode: { contains: q.replace(/[\s-]/g, "").toUpperCase(), mode: "insensitive" } },
       ...(ticketNumber != null ? [{ ticketNumber }] : []),
     ];
   }

@@ -1,6 +1,7 @@
 import { assertWriteOrigin, json, readJson } from "@/lib/http";
 import { requireCrew } from "@/lib/guard";
 import { prisma } from "@/lib/prisma";
+import { twilioConfigured } from "@/lib/twilio";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,8 @@ export async function GET() {
       role: employee.role,
       notifyEmail: employee.notifyEmail,
       notifyPush: employee.notifyPush,
+      phone: employee.phone ?? "",
+      smsActive: twilioConfigured(),
     },
   });
 }

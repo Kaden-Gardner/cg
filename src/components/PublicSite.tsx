@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { money } from "@/lib/format";
 import { PUBLIC_CATEGORIES, categoryTone, type MenuItem } from "@/lib/menu";
 import { DRINKS, SIDES, emptySelection, priceFields, quote, type Selection } from "@/lib/pricing";
@@ -29,6 +29,24 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [customer, setCustomer] = useState<{ name: string; code: string } | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/account/me", { cache: "no-store" }).then(async (res) => {
+      if (!res.ok) return;
+      const data = (await res.json()) as { customer?: { name: string; code: string } };
+      if (!data.customer) return;
+      setCustomer(data.customer);
+      setName((current) => current || data.customer?.name || "");
+    }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     try {
@@ -92,6 +110,11 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
 
   async function submit() {
     setError("");
+    if (!customer) {
+      setAuthOpen(true);
+      setAuthError("");
+      return;
+    }
     if (!name.trim()) {
       setError("Add a name for the ticket.");
       return;
@@ -110,6 +133,27 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
     }
     remember([]);
     router.push(`/order/${body.token}`);
+  }
+
+  async function submitAuth(event: FormEvent) {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthError("");
+    const res = await fetch(authMode === "signup" ? "/api/account/signup" : "/api/account/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: authName, email: authEmail, password: authPassword }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string; customer?: { name: string; code: string } };
+    setAuthBusy(false);
+    if (!res.ok || !data.customer) {
+      setAuthError(data.error || "That didn't work.");
+      return;
+    }
+    setCustomer(data.customer);
+    setName((current) => current || data.customer?.name || "");
+    setAuthPassword("");
+    setAuthOpen(false);
   }
 
   const delivery = [
@@ -137,8 +181,10 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
             <a href="#order" className="hover:text-amber-600">Order Online</a>
             <a href="#about" className="hover:text-amber-600">About Us</a>
             <a href="#reviews" className="hover:text-amber-600">Reviews</a>
+            <Link href="/account" className="hover:text-amber-600">{customer ? "Account" : "Sign in"}</Link>
           </nav>
           <div className="flex items-center gap-2">
+            <Link href="/account" className="rounded-full border border-amber-400/60 px-3 py-2 text-sm font-bold text-primary-warm md:hidden">{customer ? "Account" : "Sign in"}</Link>
             <button type="button" onClick={() => setCartOpen(true)} className="hidden items-center gap-1.5 rounded-full bg-fire-warm px-5 py-2.5 text-sm font-bold text-white shadow-md sm:inline-flex">
               Order Online{count > 0 ? ` · ${count}` : ""}
             </button>
@@ -149,7 +195,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
         </div>
         {menuOpen && (
           <div className="space-y-2 border-t border-amber-200/50 bg-white/95 px-5 py-4 text-sm font-semibold text-primary-warm md:hidden">
-            {[["#home", "Home"], ["#menu", "See Our Menu"], ["#truck", "SS Retirement"], ["#order", "Order Online"], ["#about", "About Us"], ["#reviews", "Reviews & Socials"]].map(([href, label]) => (
+            {[["#home", "Home"], ["#menu", "See Our Menu"], ["#truck", "SS Retirement"], ["#order", "Order Online"], ["#about", "About Us"], ["#reviews", "Reviews & Socials"], ["/account", customer ? "Account" : "Sign in"]].map(([href, label]) => (
               <a key={href} href={href} onClick={() => setMenuOpen(false)} className="block rounded-xl px-3 py-2 hover:bg-amber-50">{label}</a>
             ))}
           </div>
@@ -382,7 +428,8 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
             <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
               <div className="rounded-3xl border border-gold/40 bg-amber-50 px-4 py-3 text-sm">
                 <p className="font-bold text-primary-warm">Pick up at the truck, pay at the truck</p>
-                <p className="mt-1 text-muted-warm">No card and no online payment. We&apos;ll have it ready at the SS Retirement window.</p>
+                <p className="mt-1 text-muted-warm">No card and no online payment. Sign in to send the order. Points are redeemed at the truck, not here.</p>
+              {customer && <p className="mt-2 font-semibold text-primary-warm">Signed in as {customer.name}. Your window code is on your account page.</p>}
               </div>
               {quoted.map(({ line, priced }) => (
                 <div key={line.lineId} className="cozy-card p-4">
@@ -405,13 +452,39 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
               <div className="mb-1 flex justify-between text-sm"><span>Food</span><span>{money(gross)}</span></div>
               {tax > 0 && <div className="mb-1 flex justify-between text-sm"><span>Sales tax ({data.settings.salesTaxPercent}%)</span><span>{money(tax)}</span></div>}
               <div className="mb-3 flex justify-between font-serif-warm text-2xl font-bold"><span>Pay at the truck</span><span>{money(gross + tax)}</span></div>
-              <button type="button" data-testid="send-order" disabled={sending || quoted.length === 0} onClick={() => void submit()} className="w-full rounded-full bg-fire-warm py-3.5 font-bold text-white disabled:opacity-50">{sending ? "Sending…" : "Send pickup order"}</button>
+              <button type="button" data-testid="send-order" disabled={sending || quoted.length === 0} onClick={() => void submit()} className="w-full rounded-full bg-fire-warm py-3.5 font-bold text-white disabled:opacity-50">{sending ? "Sending…" : customer ? "Send pickup order" : "Sign in to order"}</button>
             </div>
           </aside>
         </div>
       )}
 
       {dialog && <ItemDialog item={dialog.item} selection={dialog.selection} onChange={(selection) => setDialog({ ...dialog, selection })} onClose={() => setDialog(null)} onSave={saveDialog} />}
+      {authOpen && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-navy/50 p-4 sm:items-center">
+          <form onSubmit={submitAuth} data-testid="checkout-auth" className="cozy-card w-full max-w-md space-y-4 p-6">
+            <p className="font-handwritten text-3xl text-fire-warm">{authMode === "signup" ? "Create an account" : "Sign in to order"}</p>
+            <h2 className="font-serif-warm text-3xl font-bold text-primary-warm">Pickup orders need an account</h2>
+            <p className="text-sm text-muted-warm">You&apos;ll get a window code for points. Points are spent at the truck, not online.</p>
+            {authMode === "signup" && (
+              <label className="block text-sm font-semibold">Name
+                <input required value={authName} onChange={(event) => setAuthName(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" />
+              </label>
+            )}
+            <label className="block text-sm font-semibold">Email
+              <input required type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" />
+            </label>
+            <label className="block text-sm font-semibold">Password
+              <input required type="password" minLength={8} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" />
+            </label>
+            {authError && <p className="text-sm font-semibold text-fire-warm">{authError}</p>}
+            <button disabled={authBusy} className="w-full rounded-full bg-fire-warm py-3 font-bold text-white disabled:opacity-50">{authBusy ? "Working…" : authMode === "signup" ? "Create account" : "Sign in"}</button>
+            <button type="button" className="w-full text-sm font-semibold text-royal-warm" onClick={() => { setAuthMode(authMode === "signup" ? "login" : "signup"); setAuthError(""); }}>
+              {authMode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
+            </button>
+            <button type="button" className="w-full text-sm font-semibold text-muted-warm" onClick={() => setAuthOpen(false)}>Not now</button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
