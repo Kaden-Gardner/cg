@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { money } from "@/lib/format";
+import { TokenMark } from "./TokenMark";
 import { PUBLIC_CATEGORIES, categoryTone, type MenuItem } from "@/lib/menu";
 import { DRINKS, SIDES, emptySelection, priceFields, quote, type Selection } from "@/lib/pricing";
 import type { PublicSiteData } from "@/lib/public";
@@ -433,7 +434,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
             <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
               <div className="rounded-3xl border border-gold/40 bg-amber-50 px-4 py-3 text-sm">
                 <p className="font-bold text-primary-warm">Pick up at the truck, pay at the truck</p>
-                <p className="mt-1 text-muted-warm">No card and no online payment. Sign in to send the order. Points are redeemed at the truck, not here.</p>
+                <p className="mt-1 flex items-start gap-2 text-muted-warm"><TokenMark value={1} className="mt-0.5 h-8 w-8 shrink-0" />No card and no online payment. Sign in to send the order. Points are redeemed at the truck, not here.</p>
               {customer && <p className="mt-2 font-semibold text-primary-warm">Signed in. Your window code is {customer.code}.</p>}
               </div>
               {quoted.map(({ line, priced }) => (

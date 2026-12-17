@@ -1,5 +1,7 @@
 "use client";
 
+import { TokenMark } from "../TokenMark";
+
 export type FinishDraft = {
   code: string;
   award: boolean;
@@ -57,6 +59,7 @@ export function FinishFields({
           data-testid="award-points"
           onChange={(event) => set({ award: event.target.checked, use: false, promo: false })}
         />
+        <TokenMark value={1} className="h-7 w-7" />
         Award points
       </label>
       {promoEnabled && (
@@ -67,6 +70,7 @@ export function FinishFields({
             data-testid="promo-points"
             onChange={(event) => set({ promo: event.target.checked, award: false, use: false })}
           />
+          <TokenMark value={50} className="h-7 w-7" />
           Award {promoPoints}-point promo
         </label>
       )}
@@ -77,6 +81,7 @@ export function FinishFields({
           data-testid="use-points"
           onChange={(event) => set({ use: event.target.checked, award: false, promo: false })}
         />
+        <TokenMark value={10} className="h-7 w-7" />
         Use points
       </label>
       <p className="text-xs text-muted">Award and use points can&apos;t both be checked. Points are only moved at the truck.</p>

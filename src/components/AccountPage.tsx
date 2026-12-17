@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import { TokenMark } from "./TokenMark";
 
 type Customer = { email: string; code: string; pointsBalance: number };
 
@@ -135,12 +136,28 @@ export function AccountPage() {
         <Link href="/" className="font-serif-warm text-2xl font-bold text-primary-warm">CAPTAIN G&apos;S</Link>
         <button type="button" onClick={() => void logout()} className="rounded-full border border-amber-400/60 bg-white px-4 py-2 text-sm font-bold text-primary-warm">Sign out</button>
       </div>
-      <section className="rounded-[28px] bg-navy-warm px-6 py-8 text-center text-white shadow-xl" data-testid="account-code">
-        <p className="font-handwritten text-3xl text-amber-300">Your points</p>
-        <p data-testid="account-points" className="mt-2 font-serif-warm text-7xl font-bold sm:text-8xl">{customer.pointsBalance}</p>
-        <p className="mt-6 font-handwritten text-3xl text-amber-300">Show this code at the window</p>
-        <p className="mt-2 font-mono text-5xl font-bold tracking-[0.18em] sm:text-7xl">{customer.code}</p>
-        <p className="mt-4 text-sm text-sky-100/80">Each point is $0.05, redeemed at the truck only</p>
+      <section className="relative overflow-hidden rounded-[28px] border border-[#c99636]/40 bg-[#faf7f0] px-4 py-8 shadow-xl sm:px-8" data-testid="account-code">
+        <div aria-hidden className="pointer-events-none absolute inset-0">
+          <TokenMark value={1} className="absolute -left-5 top-4 w-20 -rotate-12 sm:-left-2 sm:w-32" />
+          <TokenMark value={5} className="absolute -right-6 top-8 w-16 rotate-6 sm:right-2 sm:w-28" />
+          <TokenMark value={10} className="absolute bottom-6 left-2 w-14 -rotate-6 sm:left-8 sm:w-24" />
+          <TokenMark value={50} className="absolute -bottom-3 right-1 w-16 rotate-12 sm:right-6 sm:w-28" />
+        </div>
+        <div className="relative z-10 mx-auto max-w-sm text-center">
+          <p className="font-handwritten text-3xl text-[#e46f3a]">Your points</p>
+          <p data-testid="account-points" className="mx-auto mt-1 w-fit rounded-full bg-white/85 px-8 font-serif-warm text-7xl font-bold leading-none text-[#0f2544] sm:text-8xl">{customer.pointsBalance}</p>
+          <p className="mt-3 flex items-center justify-center gap-2 text-sm font-semibold text-[#1e4b8f]">
+            <TokenMark value={1} className="h-7 w-7" />
+            Each point is $0.05, redeemed at the truck only
+          </p>
+          <div className="relative mx-auto mt-5 w-52 sm:w-60">
+            <TokenMark value="blank" className="w-full drop-shadow-md" />
+            <div className="absolute inset-0 flex flex-col items-center justify-center px-7">
+              <p className="font-handwritten text-xl leading-none text-[#e46f3a]">Show at the window</p>
+              <p className="mt-2 font-mono text-lg font-bold tracking-[0.12em] text-[#0f2544] sm:text-xl">{customer.code}</p>
+            </div>
+          </div>
+        </div>
       </section>
       <p className="text-center text-sm text-muted-warm">{customer.email}</p>
       <div className="text-center">

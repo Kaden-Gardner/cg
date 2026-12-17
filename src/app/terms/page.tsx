@@ -28,6 +28,12 @@ export default function TermsPage() {
 
       <section className="mt-8 space-y-3 text-primary-warm">
         <h2 className="font-serif-warm text-2xl font-bold">Points</h2>
+        <div className="flex gap-2" aria-hidden>
+          <img src="/tokens/token-1.webp" alt="" width={64} height={64} loading="lazy" className="h-14 w-14" />
+          <img src="/tokens/token-5.webp" alt="" width={64} height={64} loading="lazy" className="h-14 w-14" />
+          <img src="/tokens/token-10.webp" alt="" width={64} height={64} loading="lazy" className="h-14 w-14" />
+          <img src="/tokens/token-50.webp" alt="" width={64} height={64} loading="lazy" className="h-14 w-14" />
+        </div>
         <p>Points are earned and used only at the truck, when you show your code. They have no cash value. You can&apos;t spend them online. The truck may change or end the points program.</p>
       </section>
 
