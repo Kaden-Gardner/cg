@@ -322,6 +322,7 @@ model Customer {
   email            String?           @unique
   passwordHash     String
   code             String            @unique
+  displayName      String            @default("")
   pointsBalance    Int               @default(0)
   deletedAt        DateTime?
   termsAcceptedAt  DateTime?

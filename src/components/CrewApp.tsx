@@ -5,6 +5,7 @@ import { signIn, signOut, useSession } from "next-auth/react";
 import { clearCrewVisit, hasCrewVisit, markCrewVisit } from "@/lib/crew-visit";
 import { Board } from "./crew/Board";
 import { Dashboard } from "./crew/Dashboard";
+import { CustomersPanel } from "./crew/CustomersPanel";
 import { GalleryPanel } from "./crew/GalleryPanel";
 import { History } from "./crew/History";
 import { InventoryPanel } from "./crew/InventoryPanel";
@@ -224,6 +225,7 @@ function Deck({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
       {tab === "recipes" && <RecipesPanel manager={manager} />}
       {tab === "reports" && <ReportsPanel manager={manager} />}
       {tab === "gallery" && <GalleryPanel />}
+      {tab === "customers" && <CustomersPanel />}
       {tab === "menu" && manager && <MenuPanel />}
       {tab === "team" && manager && <TeamPanel />}
       {tab === "settings" && manager && <SettingsPanel />}

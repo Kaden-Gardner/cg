@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import { randomCustomerCode } from "./customer-code";
+import { isTrailerCode } from "./trailer";
 import { TERMS_VERSION } from "./terms";
 import { isHttps } from "./http";
 
@@ -109,7 +110,8 @@ export function publicCustomer(customer: { email: string | null; code: string; p
   return { email: customer.email ?? "", code: customer.code, pointsBalance: customer.pointsBalance };
 }
 
-export async function deleteOwnAccount(customer: { id: string; passwordHash: string; deletedAt: Date | null }, confirm: string) {
+export async function deleteOwnAccount(customer: { id: string; code?: string; passwordHash: string; deletedAt: Date | null }, confirm: string) {
+  if (customer.code && isTrailerCode(customer.code)) throw new AccountError("The trailer account can't be deleted.");
   if (customer.deletedAt) throw new AccountError("This account is already closed.");
   const typed = confirm === "DELETE";
   const passwordOk = !typed && confirm.length > 0 && customer.passwordHash.length > 0 && (await bcrypt.compare(confirm, customer.passwordHash));
@@ -127,7 +129,9 @@ export async function deleteOwnAccount(customer: { id: string; passwordHash: str
 export async function loginCustomer(emailRaw: string, password: string) {
   const email = emailRaw.trim().toLowerCase();
   const customer = email ? await prisma.customer.findUnique({ where: { email } }) : null;
-  if (!customer || customer.deletedAt || !customer.passwordHash) throw new AccountError("Email or password is incorrect.");
+  if (!customer || customer.deletedAt || !customer.passwordHash || isTrailerCode(customer.code)) {
+    throw new AccountError("Email or password is incorrect.");
+  }
   const matches = await bcrypt.compare(password, customer.passwordHash);
   if (!matches) throw new AccountError("Email or password is incorrect.");
   return customer;

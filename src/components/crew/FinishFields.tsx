@@ -1,5 +1,6 @@
 "use client";
 
+import { isTrailerCode, TRAILER_CODE } from "@/lib/trailer";
 import { earnPoints, lineChargeCents, pointsNeededForLines, type EarnLine } from "@/lib/points";
 
 export type FinishDraft = {
@@ -38,6 +39,7 @@ export function FinishFields({
 }) {
   const earned = earnPoints(lines);
   const needed = pointsNeededForLines(lines.map((line) => ({ lineCents: lineChargeCents(line) })));
+  const trailer = isTrailerCode(draft.code);
   function set(partial: Partial<FinishDraft>) {
     onChange({ ...draft, message: "", balance: undefined, shortfall: undefined, ...partial });
   }
@@ -56,10 +58,13 @@ export function FinishFields({
           className="deck-input mt-1 font-mono text-lg uppercase tracking-[0.18em]"
         />
       </label>
-      <label className="flex items-center gap-2 text-sm font-semibold text-navy">
+      <button type="button" data-testid="trailer-account" className="rounded-full bg-navy px-3 py-1.5 text-xs font-bold text-gold" onClick={() => set({ code: TRAILER_CODE, award: false, use: false, promo: false })}>SS Retirement (FFFFFFFF)</button>
+      {trailer && <p data-testid="trailer-note" className="text-sm font-semibold text-navy">SS Retirement · 0 pts (trailer account)</p>}
+      <label className={`flex items-center gap-2 text-sm font-semibold text-navy ${trailer ? "opacity-40" : ""}`}>
         <input
           type="checkbox"
-          checked={draft.award}
+          checked={draft.award && !trailer}
+          disabled={trailer}
           data-testid="award-points"
           onChange={(event) => set({ award: event.target.checked, use: false, promo: false })}
         />
@@ -69,7 +74,8 @@ export function FinishFields({
         <label className="flex items-center gap-2 text-sm font-semibold text-navy">
           <input
             type="checkbox"
-            checked={draft.promo}
+            checked={draft.promo && !trailer}
+            disabled={trailer}
             data-testid="promo-points"
             onChange={(event) => set({ promo: event.target.checked, award: false, use: false })}
           />
@@ -79,7 +85,8 @@ export function FinishFields({
       <label className="flex items-center gap-2 text-sm font-semibold text-navy">
         <input
           type="checkbox"
-          checked={draft.use}
+          checked={draft.use && !trailer}
+          disabled={trailer}
           data-testid="use-points"
           onChange={(event) => set({ use: event.target.checked, award: false, promo: false })}
         />

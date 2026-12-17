@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { normalizeCustomerCode } from "./customer-code";
+import { isTrailerCode, TRAILER_NAME } from "./trailer";
 import { awardPointsForLines, choosePointsAction, earnLinesFromItems, lineChargeCents, redemptionPlan, type EarnLine } from "./points";
 import { formatTicket } from "./ticket";
 
@@ -60,6 +61,14 @@ export async function applyCompletionLoyalty(
   const customer = await tx.customer.findUnique({ where: { code } });
   if (!customer) throw new PointsRejected("That customer code isn't on file.");
   if (customer.deletedAt) throw new PointsRejected("This customer ID is closed.");
+  if (isTrailerCode(code)) {
+    if (action === "use" || action === "promo") throw new PointsRejected(`${TRAILER_NAME} · 0 pts (trailer account)`);
+    await tx.order.update({
+      where: { id: order.id },
+      data: { customerCode: code, pointsAwarded: 0, pointsRedeemed: 0 },
+    });
+    return `${TRAILER_NAME} · 0 pts (trailer account)`;
+  }
 
   const settings = await tx.settings.findUnique({ where: { id: 1 } });
   if (action === "promo" && !settings?.pointsPromoEnabled) {

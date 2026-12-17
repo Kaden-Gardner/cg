@@ -133,7 +133,7 @@ export function AccountPage() {
             {mode === "signup" && (
               <label className="flex items-start gap-2 text-sm">
                 <input data-testid="agree-terms" type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} className="mt-1" required />
-                <span>I agree to the <Link href="/terms" className="font-bold text-royal-warm" target="_blank">Terms of Service and Privacy Policy</Link></span>
+                <span>I agree to the <Link href="/terms" className="font-bold text-royal-warm" target="_blank">Terms of Service and Privacy Policy</Link>. Completed visits stay counted on your customer ID, including after the account is closed. No name or email stays with that count.</span>
               </label>
             )}
             {error && <p className="text-sm font-semibold text-fire-warm">{error}</p>}

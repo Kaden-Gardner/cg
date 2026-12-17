@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import type { MenuItem } from "./menu";
 import { MENU } from "./menu";
 import { priceFields } from "./pricing";
+import { TRAILER_CODE, TRAILER_NAME } from "./trailer";
 import { prisma } from "./prisma";
 import { unitCostFromPack } from "./money";
 
@@ -116,6 +117,12 @@ export function ensureSeed(): Promise<void> {
 }
 
 async function runSeed() {
+  const trailer = await prisma.customer.findUnique({ where: { code: TRAILER_CODE }, select: { id: true } });
+  if (!trailer) {
+    await prisma.customer.create({
+      data: { id: "ss-retirement", code: TRAILER_CODE, displayName: TRAILER_NAME, email: null, passwordHash: "", pointsBalance: 0 },
+    });
+  }
   if ((await prisma.settings.count()) === 0) {
     await prisma.settings.create({ data: { id: 1 } });
   }

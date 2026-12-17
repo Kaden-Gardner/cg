@@ -12,6 +12,7 @@ export type Tab =
   | "recipes"
   | "reports"
   | "gallery"
+  | "customers"
   | "menu"
   | "team"
   | "settings";
@@ -27,6 +28,7 @@ const NAV: { id: Tab; label: string; manager?: boolean; icon: string }[] = [
   { id: "recipes", label: "Recipes", icon: "M6 4h9a3 3 0 0 1 3 3v13H9a3 3 0 0 0-3 3z" },
   { id: "reports", label: "Reports", icon: "M7 3h7l5 5v13H7zM14 3v5h5" },
   { id: "gallery", label: "Photos", icon: "M4 7h16v12H4zM8 15l2.5-3 2 2.5L16 10l4 5" },
+  { id: "customers", label: "Customers", icon: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8 1a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 19c.4-2.2 2.2-3.5 5-3.5s4.6 1.3 5 3.5" },
   { id: "menu", label: "Menu", manager: true, icon: "M5 7h14M5 12h14M5 17h8" },
   { id: "team", label: "Team", manager: true, icon: "M8 13a3 3 0 1 0-2-5.2A3 3 0 0 0 8 13zm8 0a3 3 0 1 0-2-5.2A3 3 0 0 0 16 13zM4 19c.6-2 2.2-3 4-3s3.4 1 4 3m0 0c.6-2 2.2-3 4-3s3.4 1 4 3" },
   { id: "settings", label: "Settings", manager: true, icon: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 12h2m12 0h2M12 4v2m0 12v2" },
@@ -41,6 +43,7 @@ const TITLES: Record<Tab, string> = {
   recipes: "Recipes",
   reports: "Reports",
   gallery: "Photos",
+  customers: "Customers",
   menu: "Menu",
   team: "Team",
   settings: "Settings",
