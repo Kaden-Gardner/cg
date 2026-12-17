@@ -55,7 +55,6 @@ export function TicketStatus({ token }: { token: string }) {
           <div className="cozy-card p-6 sm:p-8">
             <p className="font-hand text-3xl text-fire">Order ticket</p>
             <h1 data-testid="ticket-number" className="font-serif text-5xl font-bold text-navy">{order.ticket}</h1>
-            <p className="mt-2 text-muted">Name on the ticket: {order.customerName}</p>
             <p data-testid="ticket-status" className="mt-4 inline-flex rounded-full bg-navy px-4 py-1.5 text-sm font-bold text-amber-300">
               {STATUS_LABEL[order.status]}
             </p>

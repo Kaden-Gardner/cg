@@ -251,16 +251,18 @@ enum PointsKind {
 }
 
 model Customer {
-  id            String            @id @default(cuid())
-  email         String            @unique
-  name          String
-  passwordHash  String
-  code          String            @unique
-  pointsBalance Int               @default(0)
-  createdAt     DateTime          @default(now())
-  sessions      CustomerSession[]
-  orders        Order[]
-  ledger        PointsLedger[]
+  id               String            @id @default(cuid())
+  email            String?           @unique
+  passwordHash     String
+  code             String            @unique
+  pointsBalance    Int               @default(0)
+  deletedAt        DateTime?
+  termsAcceptedAt  DateTime?
+  termsVersion     String?
+  createdAt        DateTime          @default(now())
+  sessions         CustomerSession[]
+  orders           Order[]
+  ledger           PointsLedger[]
 }
 
 model CustomerSession {

@@ -1,7 +1,7 @@
 import { assertWriteOrigin, json, logSafe, readJson } from "@/lib/http";
 import { requireCrew } from "@/lib/guard";
 import { PointsRejected } from "@/lib/loyalty";
-import { advanceOrder, getOrderDetail } from "@/lib/orders";
+import { advanceOrder, deleteOrder, getOrderDetail } from "@/lib/orders";
 
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
   const crew = await requireCrew();
@@ -52,5 +52,21 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     }
     logSafe(error);
     return json({ error: "Couldn't update that ticket." }, 500);
+  }
+}
+
+export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
+  const blocked = assertWriteOrigin(req);
+  if (blocked) return blocked;
+  const crew = await requireCrew();
+  if (!crew) return json({ error: "Crew sign-in required." }, 401);
+  try {
+    const { id } = await context.params;
+    const result = await deleteOrder(id, crew.employeeDbId);
+    if (result === "missing") return json({ error: "That order is already gone." }, 404);
+    return json({ ok: true });
+  } catch (error) {
+    logSafe(error);
+    return json({ error: "Couldn't delete that order." }, 500);
   }
 }

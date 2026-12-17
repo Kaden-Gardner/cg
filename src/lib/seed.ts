@@ -120,7 +120,7 @@ async function runSeed() {
     await prisma.settings.create({ data: { id: 1 } });
   }
   if ((await prisma.counter.count()) === 0) {
-    await prisma.counter.create({ data: { id: "ticket", value: 1000 } });
+    await prisma.counter.create({ data: { id: "ticket", value: 0 } });
   }
   if ((await prisma.channelFee.count()) === 0) {
     await prisma.channelFee.createMany({

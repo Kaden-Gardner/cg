@@ -107,7 +107,9 @@ Until every one of those three variables is set, nobody is locked out: sign-in s
 
 If the keys are set and a manager has no phone on file, that manager can still sign in with a password and sees a warning to add their number. Anyone else without a phone is asked to have a manager add it. They are not signed in.
 
-Customers do not use this. Customer accounts are email and password. Points are awarded and redeemed by the crew at the truck, from the customer code on the account page. Online checkout does not spend points.
+Customers do not use this. Customer accounts are email and password, plus an 8-digit code. Points are awarded and redeemed by the crew at the truck, from that code. Online checkout does not spend points. Closing an account erases the email and login and keeps the orders and points history on that code. The code is then closed.
+
+Order tickets are 4-digit hex numbers, `0000` through `FFFF`. Any signed-in crew member can delete one order after a confirm. A manager can delete selected orders or every order by typing `DELETE` or `DELETE ALL`. Wiping every order sets the next ticket back to `0000`. Settings has the same reset.
 
 ## Phone alerts (optional)
 

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import { randomCustomerCode } from "./customer-code";
+import { TERMS_VERSION } from "./terms";
 import { isHttps } from "./http";
 
 const COOKIE = "cg_customer";
@@ -43,7 +44,7 @@ export async function customerFromRequest(req: Request) {
     where: { tokenHash: hashToken(token) },
     include: { customer: true },
   });
-  if (!session || session.expiresAt.getTime() <= Date.now()) {
+  if (!session || session.expiresAt.getTime() <= Date.now() || session.customer.deletedAt) {
     if (session) await prisma.customerSession.delete({ where: { id: session.id } }).catch(() => undefined);
     return null;
   }
@@ -77,17 +78,22 @@ function uniqueTarget(error: unknown): string {
   return JSON.stringify(meta?.target ?? "").toLowerCase();
 }
 
-export async function registerCustomer(input: { name: string; email: string; password: string }) {
+export async function registerCustomer(input: { email: string; password: string; acceptTerms: boolean }) {
   const email = input.email.trim().toLowerCase();
-  const name = input.name.trim();
-  if (!name || name.length > 60) throw new AccountError("Add your name.");
+  if (!input.acceptTerms) throw new AccountError("Agree to the Terms of Service and Privacy Policy to create an account.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AccountError("That email doesn't look right.");
   if (input.password.length < 8) throw new AccountError("Use a password of at least 8 characters.");
   const passwordHash = await bcrypt.hash(input.password, 10);
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       return await prisma.customer.create({
-        data: { email, name, passwordHash, code: randomCustomerCode() },
+        data: {
+          email,
+          passwordHash,
+          code: randomCustomerCode(),
+          termsAcceptedAt: new Date(),
+          termsVersion: TERMS_VERSION,
+        },
       });
     } catch (error) {
       const target = uniqueTarget(error);
@@ -99,10 +105,29 @@ export async function registerCustomer(input: { name: string; email: string; pas
   throw new AccountError("Couldn't create that account. Try again.");
 }
 
+export function publicCustomer(customer: { email: string | null; code: string; pointsBalance: number }) {
+  return { email: customer.email ?? "", code: customer.code, pointsBalance: customer.pointsBalance };
+}
+
+export async function deleteOwnAccount(customer: { id: string; passwordHash: string; deletedAt: Date | null }, confirm: string) {
+  if (customer.deletedAt) throw new AccountError("This account is already closed.");
+  const typed = confirm === "DELETE";
+  const passwordOk = !typed && confirm.length > 0 && customer.passwordHash.length > 0 && (await bcrypt.compare(confirm, customer.passwordHash));
+  if (!typed && !passwordOk) throw new AccountError("Type DELETE or re-enter your password.");
+  await prisma.$transaction(async (tx) => {
+    await tx.customerSession.deleteMany({ where: { customerId: customer.id } });
+    await tx.order.updateMany({ where: { customerId: customer.id }, data: { customerName: "" } });
+    await tx.customer.update({
+      where: { id: customer.id },
+      data: { email: null, passwordHash: "", pointsBalance: 0, deletedAt: new Date() },
+    });
+  });
+}
+
 export async function loginCustomer(emailRaw: string, password: string) {
   const email = emailRaw.trim().toLowerCase();
-  const customer = await prisma.customer.findUnique({ where: { email } });
-  if (!customer) throw new AccountError("Email or password is incorrect.");
+  const customer = email ? await prisma.customer.findUnique({ where: { email } }) : null;
+  if (!customer || customer.deletedAt || !customer.passwordHash) throw new AccountError("Email or password is incorrect.");
   const matches = await bcrypt.compare(password, customer.passwordHash);
   if (!matches) throw new AccountError("Email or password is incorrect.");
   return customer;

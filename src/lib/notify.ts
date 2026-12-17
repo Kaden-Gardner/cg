@@ -2,6 +2,7 @@ import webpush from "web-push";
 import nodemailer from "nodemailer";
 import { prisma } from "./prisma";
 import { money } from "./format";
+import { formatTicket } from "./ticket";
 import { channelLabel } from "./channels";
 import type { LineSnapshot } from "./types";
 
@@ -49,9 +50,9 @@ export async function notifyNewOrder(order: {
 }) {
   const lines = Array.isArray(order.items) ? (order.items as LineSnapshot[]) : [];
   const summary = lines.map((line) => `${line.quantity}× ${line.name}`).join(", ");
-  const ticket = `CG-${order.ticketNumber}`;
+  const ticket = formatTicket(order.ticketNumber);
   const text = [
-    `${ticket} for ${order.customerName}`,
+    ticket,
     channelLabel(order.channel),
     summary,
     `Total ${money(order.totalCents)}`,
@@ -72,7 +73,7 @@ export async function notifyNewOrder(order: {
     webpush.setVapidDetails(process.env.VAPID_SUBJECT!, process.env.VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
     const payload = JSON.stringify({
       title: `New order ${ticket}`,
-      body: `${order.customerName} · ${money(order.totalCents)}`,
+      body: money(order.totalCents),
       url: "/staff",
     });
     for (const person of crew.filter((person) => person.notifyPush)) {

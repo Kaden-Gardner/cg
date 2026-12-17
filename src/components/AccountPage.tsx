@@ -2,41 +2,21 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { money, STATUS_LABEL } from "@/lib/format";
-import type { OrderStatus } from "@/lib/types";
 
-type Customer = { name: string; email: string; code: string; pointsBalance: number };
-type AccountOrder = {
-  ticket: string;
-  status: OrderStatus;
-  createdAt: string;
-  totalCents: number;
-  items: { name: string; quantity: number; lineCents: number; details: string[] }[];
-  customerCode: string;
-  pointsAwarded: number;
-  pointsRedeemed: number;
-  pointsReversed: boolean;
-};
-type LedgerRow = { id: string; kind: string; points: number; note: string; ticket: string; createdAt: string };
-
-const KIND: Record<string, string> = {
-  AWARD: "Awarded",
-  REDEEM: "Used",
-  AWARD_REVERSAL: "Award reversed",
-  REDEEM_REVERSAL: "Use reversed",
-};
+type Customer = { email: string; code: string; pointsBalance: number };
 
 export function AccountPage() {
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [orders, setOrders] = useState<AccountOrder[]>([]);
-  const [ledger, setLedger] = useState<LedgerRow[]>([]);
   const [ready, setReady] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">("login");
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [agree, setAgree] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
 
   async function load() {
     const res = await fetch("/api/account/me", { cache: "no-store" });
@@ -45,10 +25,8 @@ export function AccountPage() {
       setReady(true);
       return;
     }
-    const data = (await res.json()) as { customer: Customer; orders: AccountOrder[]; ledger: LedgerRow[] };
+    const data = (await res.json()) as { customer: Customer };
     setCustomer(data.customer);
-    setOrders(data.orders);
-    setLedger(data.ledger);
     setReady(true);
   }
 
@@ -58,12 +36,16 @@ export function AccountPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (mode === "signup" && !agree) {
+      setError("Agree to the Terms of Service and Privacy Policy to create an account.");
+      return;
+    }
     setBusy(true);
     setError("");
     const res = await fetch(mode === "signup" ? "/api/account/signup" : "/api/account/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, email, password }),
+      body: JSON.stringify({ email, password, acceptTerms: agree }),
     });
     const data = (await res.json()) as { error?: string };
     setBusy(false);
@@ -78,12 +60,44 @@ export function AccountPage() {
   async function logout() {
     await fetch("/api/account/logout", { method: "POST" });
     setCustomer(null);
-    setOrders([]);
-    setLedger([]);
+  }
+
+  async function removeAccount(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const res = await fetch("/api/account/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: confirmText }),
+    });
+    const data = (await res.json()) as { error?: string };
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error || "Couldn't delete that account.");
+      return;
+    }
+    setCustomer(null);
+    setConfirmOpen(false);
+    setDeleted(true);
   }
 
   if (!ready) {
     return <main className="mx-auto max-w-3xl px-4 py-16 text-primary-warm">Loading your account…</main>;
+  }
+
+  if (deleted) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-4 py-12" data-testid="account-deleted">
+        <Link href="/" className="mb-6 font-serif-warm text-2xl font-bold text-primary-warm">CAPTAIN G&apos;S</Link>
+        <div className="cozy-card space-y-3 p-6">
+          <p className="font-handwritten text-3xl text-fire-warm">Account closed</p>
+          <h1 className="font-serif-warm text-3xl font-bold text-primary-warm">Your account has been deleted.</h1>
+          <p className="text-sm text-muted-warm">Your email and login are gone. Orders and points history stay on your customer ID for the truck. That ID is closed and can&apos;t be used again.</p>
+          <Link href="/" className="inline-flex rounded-full bg-navy-warm px-5 py-3 text-sm font-bold text-amber-300">Back to the menu</Link>
+        </div>
+      </main>
+    );
   }
 
   if (!customer) {
@@ -91,22 +105,23 @@ export function AccountPage() {
       <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-12">
         <Link href="/" className="mb-6 font-serif-warm text-2xl font-bold text-primary-warm">CAPTAIN G&apos;S</Link>
         <form onSubmit={submit} className="cozy-card space-y-4 p-6" data-testid="account-auth">
-          <p className="font-handwritten text-3xl text-fire-warm">{mode === "signup" ? "Join the crew of regulars" : "Welcome back"}</p>
+          <p className="font-handwritten text-3xl text-fire-warm">{mode === "signup" ? "Join the regulars" : "Welcome back"}</p>
           <h1 className="font-serif-warm text-3xl font-bold text-primary-warm">{mode === "signup" ? "Create an account" : "Sign in"}</h1>
-          {mode === "signup" && (
-            <label className="block text-sm font-semibold">Name
-              <input required value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" />
-            </label>
-          )}
           <label className="block text-sm font-semibold">Email
             <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" />
           </label>
           <label className="block text-sm font-semibold">Password
             <input required type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" />
           </label>
+          {mode === "signup" && (
+            <label className="flex items-start gap-2 text-sm">
+              <input data-testid="agree-terms" type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} className="mt-1" required />
+              <span>I agree to the <Link href="/terms" className="font-bold text-royal-warm" target="_blank">Terms of Service and Privacy Policy</Link></span>
+            </label>
+          )}
           {error && <p className="text-sm font-semibold text-fire-warm">{error}</p>}
-          <button disabled={busy} className="w-full rounded-full bg-fire-warm py-3 font-bold text-white disabled:opacity-50">{busy ? "Working…" : mode === "signup" ? "Create account" : "Sign in"}</button>
-          <button type="button" className="w-full text-sm font-semibold text-royal-warm" onClick={() => { setMode(mode === "signup" ? "login" : "signup"); setError(""); }}>
+          <button disabled={busy || (mode === "signup" && !agree)} className="w-full rounded-full bg-fire-warm py-3 font-bold text-white disabled:opacity-50">{busy ? "Working…" : mode === "signup" ? "Create account" : "Sign in"}</button>
+          <button type="button" className="w-full text-sm font-semibold text-royal-warm" onClick={() => { setMode(mode === "signup" ? "login" : "signup"); setError(""); setAgree(false); }}>
             {mode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
           </button>
         </form>
@@ -121,48 +136,30 @@ export function AccountPage() {
         <button type="button" onClick={() => void logout()} className="rounded-full border border-amber-400/60 bg-white px-4 py-2 text-sm font-bold text-primary-warm">Sign out</button>
       </div>
       <section className="rounded-[28px] bg-navy-warm px-6 py-8 text-center text-white shadow-xl" data-testid="account-code">
-        <p className="font-handwritten text-3xl text-amber-300">Show this at the window</p>
-        <p className="mt-3 font-mono text-5xl font-bold tracking-[0.18em] sm:text-7xl">{customer.code}</p>
-        <p className="mt-4 text-sm text-sky-100/80">{customer.pointsBalance} points · each point is $0.05, redeemed at the truck only</p>
+        <p className="font-handwritten text-3xl text-amber-300">Your points</p>
+        <p data-testid="account-points" className="mt-2 font-serif-warm text-7xl font-bold sm:text-8xl">{customer.pointsBalance}</p>
+        <p className="mt-6 font-handwritten text-3xl text-amber-300">Show this code at the window</p>
+        <p className="mt-2 font-mono text-5xl font-bold tracking-[0.18em] sm:text-7xl">{customer.code}</p>
+        <p className="mt-4 text-sm text-sky-100/80">Each point is $0.05, redeemed at the truck only</p>
       </section>
-      <section className="cozy-card p-6">
-        <h1 className="font-serif-warm text-3xl font-bold text-primary-warm">{customer.name}</h1>
-        <p className="text-sm text-muted-warm">{customer.email}</p>
-      </section>
-      <section className="space-y-3">
-        <h2 className="font-serif-warm text-2xl font-bold text-primary-warm">Points history</h2>
-        {ledger.length === 0 && <p className="text-sm text-muted-warm">No points yet. Show your code when you pick up an order.</p>}
-        {ledger.map((row) => (
-          <div key={row.id} className="cozy-card flex items-center justify-between gap-3 px-4 py-3">
-            <div>
-              <p className="font-semibold text-primary-warm">{KIND[row.kind] ?? row.kind} · {row.ticket}</p>
-              <p className="text-xs text-muted-warm">{row.note}</p>
-            </div>
-            <p className="font-bold text-gold-warm">{row.kind === "REDEEM" || row.kind === "AWARD_REVERSAL" ? "−" : "+"}{row.points}</p>
+      <p className="text-center text-sm text-muted-warm">{customer.email}</p>
+      <div className="text-center">
+        <button type="button" data-testid="delete-account" className="text-sm font-bold text-fire-warm" onClick={() => { setConfirmOpen(true); setError(""); setConfirmText(""); }}>Delete account</button>
+      </div>
+      {confirmOpen && (
+        <form onSubmit={removeAccount} data-testid="delete-account-confirm" className="cozy-card space-y-4 p-6">
+          <h2 className="font-serif-warm text-3xl font-bold text-primary-warm">Delete this account?</h2>
+          <p className="text-sm text-muted-warm">This erases your email and login, including the password. Your name is removed from past tickets. Orders and the points ledger stay attached to customer ID {customer.code} so the truck can keep its records. Your points are forfeited. The ID is closed: it can&apos;t sign in, earn, or spend points, and it can&apos;t be restored or reused.</p>
+          <label className="block text-sm font-semibold">Type DELETE or re-enter your password
+            <input value={confirmText} onChange={(event) => setConfirmText(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" autoComplete="off" />
+          </label>
+          {error && <p className="text-sm font-semibold text-fire-warm">{error}</p>}
+          <div className="flex gap-2">
+            <button type="button" className="rounded-full border border-amber-400/60 px-4 py-2 text-sm font-bold" onClick={() => setConfirmOpen(false)}>Keep account</button>
+            <button disabled={busy || confirmText.length === 0} className="rounded-full bg-fire-warm px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy ? "Deleting…" : "Delete account"}</button>
           </div>
-        ))}
-      </section>
-      <section className="space-y-3">
-        <h2 className="font-serif-warm text-2xl font-bold text-primary-warm">Order history</h2>
-        {orders.length === 0 && <p className="text-sm text-muted-warm">You haven&apos;t sent a pickup order yet.</p>}
-        {orders.map((order) => (
-          <article key={order.ticket} className="cozy-card p-4">
-            <div className="flex items-baseline justify-between gap-3">
-              <h3 className="font-serif-warm text-xl font-bold text-primary-warm">{order.ticket}</h3>
-              <p className="font-bold text-gold-warm">{money(order.totalCents)}</p>
-            </div>
-            <p className="text-xs text-muted-warm">{STATUS_LABEL[order.status]} · {new Date(order.createdAt).toLocaleString()}</p>
-            <ul className="mt-2 space-y-1 text-sm">
-              {order.items.map((item, index) => (
-                <li key={index}>{item.quantity}× {item.name}{item.details.length ? ` · ${item.details.join(", ")}` : ""}</li>
-              ))}
-            </ul>
-            <p className="mt-2 text-xs font-semibold text-primary-warm">
-              Code {order.customerCode || "—"} · Awarded {order.pointsAwarded}{order.pointsReversed ? " (reversed)" : ""} · Used {order.pointsRedeemed}
-            </p>
-          </article>
-        ))}
-      </section>
+        </form>
+      )}
     </main>
   );
 }

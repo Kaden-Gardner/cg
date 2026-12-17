@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { channelLabel } from "@/lib/channels";
 import { money, STATUS_LABEL, when } from "@/lib/format";
 import type { OrderStatus, StaffOrder, StatusEvent } from "@/lib/types";
+import { BulkDeleteDialog, DeleteOrderDialog } from "./DeleteOrderDialog";
 import { FinishFields, emptyFinish, loyaltyPayload, type FinishDraft } from "./FinishFields";
 import { btnDanger, btnGold, btnPrimary, btnRoyal, Empty, formatQty, LoadingBlock, StatusPill } from "./ui";
 
@@ -20,7 +21,7 @@ const FILTERS: { id: string; label: string }[] = [
   { id: "refunded", label: "Refunded" },
 ];
 
-export function History() {
+export function History({ manager }: { manager: boolean }) {
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
@@ -33,6 +34,8 @@ export function History() {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [bulk, setBulk] = useState<"all" | "selected" | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const loadingMoreRef = useRef(false);
 
@@ -107,7 +110,7 @@ export function History() {
       <div className="deck-card space-y-3 p-4">
         <label className="block text-sm font-bold text-navy">
           Search
-          <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Order number or customer name" className="deck-input mt-1" />
+          <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Order number or customer ID" className="deck-input mt-1" />
         </label>
         <div className="flex gap-2 overflow-x-auto">
           {FILTERS.map((filter) => (
@@ -120,6 +123,12 @@ export function History() {
           <label className="text-sm font-bold text-navy">From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="deck-input mt-1" /></label>
           <label className="text-sm font-bold text-navy">To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="deck-input mt-1" /></label>
         </div>
+        {manager && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnDanger} disabled={picked.length === 0} onClick={() => setBulk("selected")}>Delete selected</button>
+            <button type="button" className={btnDanger} onClick={() => setBulk("all")}>Delete all orders</button>
+          </div>
+        )}
       </div>
       {loading && <LoadingBlock label="Loading orders" />}
       {error && <Empty title="Couldn't load orders" body={error} />}
@@ -130,7 +139,7 @@ export function History() {
             <thead className="text-xs uppercase tracking-wide text-muted">
               <tr>
                 <th className="px-4 py-3">Order</th>
-                <th>Customer</th>
+                <th>Customer ID</th>
                 <th>When</th>
                 <th>Status</th>
                 <th>Total</th>
@@ -140,19 +149,26 @@ export function History() {
               {orders.map((order) => (
                 <tr key={order.id} className="border-t border-navy/10">
                   <td className="px-4 py-3">
-                    <button type="button" className="font-serif text-lg font-bold text-royal" onClick={() => setSelected(order.id)}>
-                      {order.ticket}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {manager && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${order.ticket}`}
+                          checked={picked.includes(order.id)}
+                          onChange={(event) => setPicked((current) => event.target.checked ? [...current, order.id] : current.filter((id) => id !== order.id))}
+                        />
+                      )}
+                      <button type="button" className="font-serif text-lg font-bold text-royal" onClick={() => setSelected(order.id)}>
+                        {order.ticket}
+                      </button>
+                    </div>
                   </td>
-                  <td className="font-semibold text-navy">
-                    {order.customerName}
-                    {(order.customerCode || order.pointsAwarded || order.pointsRedeemed) && (
-                      <p className="text-xs font-normal text-muted">
-                        {order.customerCode ? `Code ${order.customerCode}` : "No code"}
-                        {` · +${order.pointsAwarded} / −${order.pointsRedeemed}`}
-                        {order.pointsReversed ? " · reversed" : ""}
-                      </p>
-                    )}
+                  <td className="font-mono font-semibold text-navy">
+                    {order.customerCode || "—"}
+                    <p className="font-sans text-xs font-normal text-muted">
+                      {`+${order.pointsAwarded} / −${order.pointsRedeemed}`}
+                      {order.pointsReversed ? " · reversed" : ""}
+                    </p>
                   </td>
                   <td className="text-muted">{order.businessDate}<br />{when(order.createdAt)}</td>
                   <td><StatusPill status={order.status} /></td>
@@ -170,6 +186,14 @@ export function History() {
         </button>
       )}
       {selected && <OrderDetail id={selected} onClose={() => setSelected(null)} onChanged={() => setRevision((value) => value + 1)} />}
+      {bulk && (
+        <BulkDeleteDialog
+          mode={bulk}
+          ids={picked}
+          onCancel={() => setBulk(null)}
+          onDone={() => { setBulk(null); setPicked([]); setRevision((value) => value + 1); }}
+        />
+      )}
     </div>
   );
 }
@@ -181,6 +205,8 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const [draft, setDraft] = useState<FinishDraft>(emptyFinish());
   const [promoEnabled, setPromoEnabled] = useState(false);
   const [promoPoints, setPromoPoints] = useState(50);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   async function load() {
     const res = await fetch(`/api/staff/orders/${id}`, { cache: "no-store" });
@@ -253,7 +279,7 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
               <span className="text-sm text-muted">{channelLabel(order.channel ?? "TRUCK")}</span>
             </div>
             <div>
-              <h3 className="font-serif text-2xl text-navy">{order.customerName}</h3>
+              {order.customerName ? <h3 className="font-serif text-2xl text-navy">{order.customerName}</h3> : <p className="text-sm text-muted">No name on this ticket.</p>}
               {order.phone && <p className="text-sm text-muted">{order.phone}</p>}
               <p className="mt-1 text-xs text-muted">Placed {when(order.createdAt)} · Updated {when(order.updatedAt)} · Business date {order.businessDate}</p>
             </div>
@@ -314,7 +340,31 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
                 <button type="button" className={btnDanger} disabled={busy} onClick={() => void setStatus("cancelled")}>Cancel</button>
               )}
               {order.status === "completed" && <button type="button" className={btnDanger} disabled={busy} onClick={() => void setStatus("cancelled")}>Cancel and restore stock</button>}
+              <button type="button" className={btnDanger} data-testid="delete-order" onClick={() => { setDeleteError(""); setConfirmDelete(true); }}>Delete</button>
             </div>
+            {confirmDelete && (
+              <DeleteOrderDialog
+                ticket={order.ticket}
+                busy={busy}
+                error={deleteError}
+                onCancel={() => setConfirmDelete(false)}
+                onConfirm={() => {
+                  setBusy(true);
+                  setDeleteError("");
+                  void fetch(`/api/staff/orders/${id}`, { method: "DELETE" }).then(async (res) => {
+                    setBusy(false);
+                    if (!res.ok) {
+                      const data = (await res.json()) as { error?: string };
+                      setDeleteError(data.error || "Couldn't delete that order.");
+                      return;
+                    }
+                    setConfirmDelete(false);
+                    onChanged();
+                    onClose();
+                  });
+                }}
+              />
+            )}
           </div>
         )}
       </aside>

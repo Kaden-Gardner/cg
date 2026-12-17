@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { btnPrimary } from "./ui";
+import { btnDanger, btnPrimary } from "./ui";
 
 type Fee = { channel: string; label: string; commissionPercent: number; flatFeeCents: number; processingPercent: number; processingFlatCents: number };
 type SettingsForm = {
@@ -82,6 +82,47 @@ export function SettingsPanel() {
       ))}
       {saved && <p className="text-sm font-semibold text-navy">{saved}</p>}
       <button className={btnPrimary}>Save settings</button>
+      <TicketNumbers />
     </form>
+  );
+}
+
+function TicketNumbers() {
+  const [nextTicket, setNextTicket] = useState("");
+  const [typed, setTyped] = useState("");
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    void fetch("/api/staff/ticket-counter", { cache: "no-store" }).then(async (res) => {
+      if (!res.ok) return;
+      const data = (await res.json()) as { nextTicket?: string };
+      setNextTicket(data.nextTicket ?? "");
+    });
+  }, [note]);
+  async function reset() {
+    setNote("");
+    const res = await fetch("/api/staff/ticket-counter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: typed }),
+    });
+    const data = (await res.json()) as { error?: string; nextTicket?: string };
+    if (!res.ok) {
+      setNote(data.error || "Couldn't reset ticket numbers.");
+      return;
+    }
+    setTyped("");
+    setNextTicket(data.nextTicket ?? "0000");
+    setNote("The next ticket number is 0000.");
+  }
+  return (
+    <fieldset className="rounded-2xl border border-navy/10 p-4">
+      <legend className="px-1 font-serif text-xl text-navy">Ticket numbers</legend>
+      <p className="text-sm text-muted">Orders are numbered in hex from 0000 through FFFF, then they wrap. The next number is {nextTicket || "…"}.</p>
+      <label className="mt-3 block text-sm font-bold">Type 0000 to reset
+        <input value={typed} onChange={(event) => setTyped(event.target.value)} className="deck-input mt-1 font-mono" />
+      </label>
+      <button type="button" className={`${btnDanger} mt-3`} onClick={() => void reset()}>Reset next ticket to 0000</button>
+      {note && <p className="mt-2 text-sm font-semibold text-navy">{note}</p>}
+    </fieldset>
   );
 }

@@ -1,8 +1,19 @@
 import type { Prisma } from "@prisma/client";
 import { normalizeCustomerCode } from "./customer-code";
 import { awardPointsForLines, choosePointsAction, redemptionPlan, type PointsLine } from "./points";
+import { formatTicket } from "./ticket";
 
 type Tx = Prisma.TransactionClient;
+
+export function pointsEffect(rows: { customerId: string; kind: string; points: number }[]): Map<string, number> {
+  const nets = new Map<string, number>();
+  for (const row of rows) {
+    const earned = row.kind === "AWARD" || row.kind === "REDEEM_REVERSAL";
+    const delta = earned ? row.points : -row.points;
+    nets.set(row.customerId, (nets.get(row.customerId) ?? 0) + delta);
+  }
+  return nets;
+}
 
 export class PointsRejected extends Error {
   balance: number;
@@ -54,6 +65,7 @@ export async function applyCompletionLoyalty(
   if (!code) throw new PointsRejected("Enter the 8-character customer code.");
   const customer = await tx.customer.findUnique({ where: { code } });
   if (!customer) throw new PointsRejected("That customer code isn't on file.");
+  if (customer.deletedAt) throw new PointsRejected("This customer ID is closed.");
 
   const settings = await tx.settings.findUnique({ where: { id: 1 } });
   if (action === "promo" && !settings?.pointsPromoEnabled) {
@@ -85,7 +97,7 @@ export async function applyCompletionLoyalty(
         employeeId: employeeId ?? null,
         kind: "REDEEM",
         points: plan.needed,
-        note: `Redeemed on CG-${order.ticketNumber}`,
+        note: `Redeemed on ${formatTicket(order.ticketNumber)}`,
       },
     });
     redeemed = plan.needed;
@@ -106,7 +118,7 @@ export async function applyCompletionLoyalty(
         employeeId: employeeId ?? null,
         kind: "AWARD",
         points,
-        note: action === "promo" ? `Promo on CG-${order.ticketNumber}` : `Awarded on CG-${order.ticketNumber}`,
+        note: action === "promo" ? `Promo on ${formatTicket(order.ticketNumber)}` : `Awarded on ${formatTicket(order.ticketNumber)}`,
       },
     });
     awarded = points;

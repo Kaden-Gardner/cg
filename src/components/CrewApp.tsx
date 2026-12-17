@@ -218,7 +218,7 @@ function Deck({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
       )}
       {tab === "dashboard" && <Dashboard onOpen={setTab} />}
       {tab === "board" && <Board me={me} />}
-      {tab === "history" && <History />}
+      {tab === "history" && <History manager={manager} />}
       {tab === "sales" && <SalesPanel />}
       {tab === "inventory" && <InventoryPanel manager={manager} />}
       {tab === "recipes" && <RecipesPanel manager={manager} />}

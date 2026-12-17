@@ -25,26 +25,24 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
   const [cartOpen, setCartOpen] = useState(false);
   const [dialog, setDialog] = useState<{ item: Item; lineId: string | null; selection: Selection } | null>(null);
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [customer, setCustomer] = useState<{ name: string; code: string } | null>(null);
+  const [customer, setCustomer] = useState<{ code: string } | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
-  const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
+  const [authAgree, setAuthAgree] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
 
   useEffect(() => {
     fetch("/api/account/me", { cache: "no-store" }).then(async (res) => {
       if (!res.ok) return;
-      const data = (await res.json()) as { customer?: { name: string; code: string } };
+      const data = (await res.json()) as { customer?: { code: string } };
       if (!data.customer) return;
       setCustomer(data.customer);
-      setName((current) => current || data.customer?.name || "");
     }).catch(() => undefined);
   }, []);
 
@@ -123,7 +121,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
     const res = await fetch("/api/orders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ customerName: name, phone, pickupNote: note, items: quoted.map((entry) => entry.line.selection) }),
+      body: JSON.stringify({ customerName: name, pickupNote: note, items: quoted.map((entry) => entry.line.selection) }),
     });
     const body = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
     if (!res.ok || !body.token) {
@@ -137,22 +135,26 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
 
   async function submitAuth(event: FormEvent) {
     event.preventDefault();
+    if (authMode === "signup" && !authAgree) {
+      setAuthError("Agree to the Terms of Service and Privacy Policy to create an account.");
+      return;
+    }
     setAuthBusy(true);
     setAuthError("");
     const res = await fetch(authMode === "signup" ? "/api/account/signup" : "/api/account/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: authName, email: authEmail, password: authPassword }),
+      body: JSON.stringify({ email: authEmail, password: authPassword, acceptTerms: authAgree }),
     });
-    const data = (await res.json().catch(() => ({}))) as { error?: string; customer?: { name: string; code: string } };
+    const data = (await res.json().catch(() => ({}))) as { error?: string; customer?: { code: string } };
     setAuthBusy(false);
     if (!res.ok || !data.customer) {
       setAuthError(data.error || "That didn't work.");
       return;
     }
     setCustomer(data.customer);
-    setName((current) => current || data.customer?.name || "");
     setAuthPassword("");
+    setAuthAgree(false);
     setAuthOpen(false);
   }
 
@@ -404,7 +406,10 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
             <div className="font-serif-warm text-xl font-bold text-white">CAPTAIN G&apos;S</div>
             <div className="text-xs text-sky-200/70">Breakfast, Lunch & SS Retirement</div>
           </div>
-          <div className="text-xs text-sky-200/70">© 2026 Captain G&apos;s. All rights reserved.</div>
+          <div className="flex flex-col items-center gap-2 text-xs text-sky-200/70">
+            <Link href="/terms" className="font-semibold text-amber-200">Terms of Service and Privacy Policy</Link>
+            <span>© 2026 Captain G&apos;s. All rights reserved.</span>
+          </div>
           <Link href="/staff" aria-label="Crew deck" className="inline-flex h-7 w-7 items-center justify-center rounded-full text-white/25 hover:text-amber-200">⚓</Link>
         </div>
       </footer>
@@ -429,7 +434,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
               <div className="rounded-3xl border border-gold/40 bg-amber-50 px-4 py-3 text-sm">
                 <p className="font-bold text-primary-warm">Pick up at the truck, pay at the truck</p>
                 <p className="mt-1 text-muted-warm">No card and no online payment. Sign in to send the order. Points are redeemed at the truck, not here.</p>
-              {customer && <p className="mt-2 font-semibold text-primary-warm">Signed in as {customer.name}. Your window code is on your account page.</p>}
+              {customer && <p className="mt-2 font-semibold text-primary-warm">Signed in. Your window code is {customer.code}.</p>}
               </div>
               {quoted.map(({ line, priced }) => (
                 <div key={line.lineId} className="cozy-card p-4">
@@ -444,7 +449,6 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
                 </div>
               ))}
               <label className="block text-sm font-semibold">Name for the ticket<input data-testid="customer-name" value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" /></label>
-              <label className="block text-sm font-semibold">Phone (optional)<input value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" /></label>
               <label className="block text-sm font-semibold">Pickup note (optional)<textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" /></label>
               {error && <p className="text-sm font-semibold text-fire-warm">{error}</p>}
             </div>
@@ -465,20 +469,21 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
             <p className="font-handwritten text-3xl text-fire-warm">{authMode === "signup" ? "Create an account" : "Sign in to order"}</p>
             <h2 className="font-serif-warm text-3xl font-bold text-primary-warm">Pickup orders need an account</h2>
             <p className="text-sm text-muted-warm">You&apos;ll get a window code for points. Points are spent at the truck, not online.</p>
-            {authMode === "signup" && (
-              <label className="block text-sm font-semibold">Name
-                <input required value={authName} onChange={(event) => setAuthName(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" />
-              </label>
-            )}
             <label className="block text-sm font-semibold">Email
               <input required type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" />
             </label>
             <label className="block text-sm font-semibold">Password
               <input required type="password" minLength={8} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} className="mt-1 w-full rounded-2xl border border-amber-300/60 px-4 py-3 font-normal" />
             </label>
+            {authMode === "signup" && (
+              <label className="flex items-start gap-2 text-sm">
+                <input data-testid="agree-terms" type="checkbox" checked={authAgree} onChange={(event) => setAuthAgree(event.target.checked)} className="mt-1" required />
+                <span>I agree to the <Link href="/terms" className="font-bold text-royal-warm" target="_blank">Terms of Service and Privacy Policy</Link></span>
+              </label>
+            )}
             {authError && <p className="text-sm font-semibold text-fire-warm">{authError}</p>}
-            <button disabled={authBusy} className="w-full rounded-full bg-fire-warm py-3 font-bold text-white disabled:opacity-50">{authBusy ? "Working…" : authMode === "signup" ? "Create account" : "Sign in"}</button>
-            <button type="button" className="w-full text-sm font-semibold text-royal-warm" onClick={() => { setAuthMode(authMode === "signup" ? "login" : "signup"); setAuthError(""); }}>
+            <button disabled={authBusy || (authMode === "signup" && !authAgree)} className="w-full rounded-full bg-fire-warm py-3 font-bold text-white disabled:opacity-50">{authBusy ? "Working…" : authMode === "signup" ? "Create account" : "Sign in"}</button>
+            <button type="button" className="w-full text-sm font-semibold text-royal-warm" onClick={() => { setAuthMode(authMode === "signup" ? "login" : "signup"); setAuthError(""); setAuthAgree(false); }}>
               {authMode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
             </button>
             <button type="button" className="w-full text-sm font-semibold text-muted-warm" onClick={() => setAuthOpen(false)}>Not now</button>

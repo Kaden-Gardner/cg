@@ -1,5 +1,6 @@
 import type { AdjustmentReason, Prisma } from "@prisma/client";
 import { prisma, dec } from "./prisma";
+import { formatTicket } from "./ticket";
 import { recipeCostCents } from "./money";
 import type { LineSnapshot, LineUsage } from "./types";
 
@@ -150,7 +151,7 @@ export async function recentMovements(take = 40) {
   const orders = orderIds.length
     ? await prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true, ticketNumber: true } })
     : [];
-  const tickets = new Map(orders.map((order) => [order.id, `CG-${order.ticketNumber}`]));
+  const tickets = new Map(orders.map((order) => [order.id, formatTicket(order.ticketNumber)]));
   return rows.map((row) => ({
     id: row.id,
     name: row.inventoryItem.name,

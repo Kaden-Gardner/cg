@@ -11,7 +11,8 @@ import { businessDate, isIsoDate } from "./dates";
 import { publishOrders } from "./events";
 import { notifyNewOrder } from "./notify";
 import { planStockAction } from "./stock";
-import { applyCompletionLoyalty, reverseOrderPoints, type LoyaltyInput } from "./loyalty";
+import { applyCompletionLoyalty, pointsEffect, reverseOrderPoints, type LoyaltyInput } from "./loyalty";
+import { formatTicket, parseTicketQuery, TICKET_SPACE } from "./ticket";
 
 export class OrderError extends Error {}
 
@@ -50,7 +51,7 @@ export function presentOrder(order: {
   const status = (order.refunded ? "refunded" : order.status.toLowerCase()) as PublicStatus;
   return {
     id: order.id,
-    ticket: `CG-${order.ticketNumber}`,
+    ticket: formatTicket(order.ticketNumber),
     status,
     refunded: Boolean(order.refunded),
     stockDeducted: Boolean(order.stockDeducted),
@@ -109,6 +110,22 @@ async function priceCart(rawItems: unknown[], channel: Channel, orderCount: numb
   return { lines, grossCents, costCents, tax, fees, net, totalCents: grossCents + tax, settings };
 }
 
+export async function allocateTicketNumber(tx: Prisma.TransactionClient): Promise<number> {
+  for (let attempt = 0; attempt < TICKET_SPACE; attempt += 1) {
+    const rows = await tx.$queryRaw<Array<{ issued: number }>>`
+      UPDATE "Counter"
+      SET "value" = ("value" + 1) % ${TICKET_SPACE}
+      WHERE "id" = 'ticket'
+      RETURNING ("value" + ${TICKET_SPACE} - 1) % ${TICKET_SPACE} AS issued
+    `;
+    const issued = Number(rows[0]?.issued);
+    if (!Number.isInteger(issued)) throw new OrderError("Ticket numbers aren't ready.");
+    const taken = await tx.order.findUnique({ where: { ticketNumber: issued }, select: { id: true } });
+    if (!taken) return issued;
+  }
+  throw new OrderError("Every ticket number from 0000 to FFFF is already in use.");
+}
+
 export async function createSiteOrder(body: unknown, customerId: string) {
   if (!customerId) throw new OrderError("Sign in to send a pickup order.");
   if (!body || typeof body !== "object") throw new OrderError("That order couldn't be read.");
@@ -123,11 +140,11 @@ export async function createSiteOrder(body: unknown, customerId: string) {
   const day = businessDate(priced.settings?.timeZone || "America/Chicago");
   const token = randomBytes(32).toString("base64url");
   const created = await prisma.$transaction(async (tx) => {
-    const counter = await tx.counter.update({ where: { id: "ticket" }, data: { value: { increment: 1 } } });
+    const ticketNumber = await allocateTicketNumber(tx);
     const created = await tx.order.create({
       data: {
         id: randomUUID(),
-        ticketNumber: counter.value,
+        ticketNumber,
         accessToken: token,
         customerName,
         phone: phone || null,
@@ -154,7 +171,7 @@ export async function createSiteOrder(body: unknown, customerId: string) {
   publishOrders();
   void notifyNewOrder(created).catch(() => undefined);
   return {
-    ticket: `CG-${created.ticketNumber}`,
+    ticket: formatTicket(created.ticketNumber),
     token,
     status: "received",
     grossCents: created.grossCents,
@@ -176,11 +193,11 @@ export async function createManualSale(input: {
   const priced = await priceCart(input.items, input.channel, Math.max(1, input.orderCount));
   const token = randomBytes(32).toString("base64url");
   const created = await prisma.$transaction(async (tx) => {
-    const counter = await tx.counter.update({ where: { id: "ticket" }, data: { value: { increment: 1 } } });
+    const ticketNumber = await allocateTicketNumber(tx);
     const order = await tx.order.create({
       data: {
         id: randomUUID(),
-        ticketNumber: counter.value,
+        ticketNumber,
         accessToken: token,
         customerName: input.customerName,
         pickupNote: input.note,
@@ -203,7 +220,7 @@ export async function createManualSale(input: {
       orderId: order.id,
       employeeId: input.employeeId,
       businessDate: input.businessDate,
-      note: `Logged ${order.channel} sale CG-${order.ticketNumber}`,
+      note: `Logged ${order.channel} sale ${formatTicket(order.ticketNumber)}`,
     });
     await tx.order.update({ where: { id: order.id }, data: { stockDeducted: true } });
     await tx.orderEvent.create({
@@ -267,7 +284,7 @@ export async function advanceOrder(id: string, next: string, employeeId?: string
           orderId: order.id,
           employeeId,
           businessDate: order.businessDate,
-          note: `Ticket CG-${order.ticketNumber}`,
+          note: `Ticket ${formatTicket(order.ticketNumber)}`,
         });
       }
     } else if (action === "restore") {
@@ -280,7 +297,7 @@ export async function advanceOrder(id: string, next: string, employeeId?: string
         orderId: order.id,
         employeeId,
         businessDate: order.businessDate,
-        note: markRefunded ? `Refunded CG-${order.ticketNumber}` : `Cancelled CG-${order.ticketNumber}`,
+        note: markRefunded ? `Refunded ${formatTicket(order.ticketNumber)}` : `Cancelled ${formatTicket(order.ticketNumber)}`,
       });
     } else {
       const claim = await tx.order.updateMany({
@@ -339,8 +356,7 @@ export async function listOrderHistory(query: {
   }
   const q = query.q?.trim() ?? "";
   if (q) {
-    const ticketMatch = q.replace(/\s+/g, "").match(/^(?:cg-?)?(\d{1,9})$/i);
-    const ticketNumber = ticketMatch ? Number(ticketMatch[1]) : null;
+    const ticketNumber = parseTicketQuery(q);
     where.OR = [
       { customerName: { contains: q, mode: "insensitive" } },
       { customerCode: { contains: q.replace(/[\s-]/g, "").toUpperCase(), mode: "insensitive" } },
@@ -425,4 +441,67 @@ export async function getOrderDetail(id: string) {
       at: row.createdAt.toISOString(),
     })),
   };
+}
+
+async function eraseOrder(tx: Prisma.TransactionClient, id: string, employeeId?: string | null) {
+  const order = await tx.order.findUnique({ where: { id }, include: { ledger: true } });
+  if (!order) return false;
+  const actor = employeeId
+    ? await tx.employee.findUnique({ where: { id: employeeId }, select: { name: true } })
+    : null;
+  const who = actor?.name || "Crew";
+  const label = formatTicket(order.ticketNumber);
+  const nets = pointsEffect(order.ledger);
+  for (const [customerId, net] of nets) {
+    if (net === 0) continue;
+    await tx.customer.update({
+      where: { id: customerId },
+      data: { pointsBalance: { decrement: net } },
+    });
+  }
+  const priorMoves = await tx.inventoryAdjustment.findMany({ where: { orderId: order.id } });
+  if (order.stockDeducted) {
+    const usage = await resolveUsage(tx, asLines(order.items));
+    await applyUsage(tx, usage, "restore", {
+      orderId: order.id,
+      employeeId,
+      businessDate: order.businessDate,
+      note: `Deleted ${label} by ${who}`,
+    });
+  }
+  for (const move of priorMoves) {
+    const note = `${move.note}${move.note ? " · " : ""}Deleted ${label} by ${who}`.slice(0, 240);
+    await tx.inventoryAdjustment.update({ where: { id: move.id }, data: { orderId: null, note } });
+  }
+  await tx.inventoryAdjustment.updateMany({ where: { orderId: order.id }, data: { orderId: null } });
+  await tx.order.delete({ where: { id: order.id } });
+  return true;
+}
+
+export async function deleteOrder(id: string, employeeId?: string | null) {
+  const deleted = await prisma.$transaction((tx) => eraseOrder(tx, id, employeeId));
+  if (deleted) publishOrders();
+  return deleted ? "deleted" : "missing";
+}
+
+export async function deleteOrders(input: { ids: string[] | "all"; employeeId?: string | null }) {
+  const result = await prisma.$transaction(async (tx) => {
+    const orders = input.ids === "all"
+      ? await tx.order.findMany({ select: { id: true } })
+      : await tx.order.findMany({ where: { id: { in: input.ids } }, select: { id: true } });
+    for (const order of orders) await eraseOrder(tx, order.id, input.employeeId);
+    let resetTicket = false;
+    if (input.ids === "all" && (await tx.order.count()) === 0) {
+      await tx.counter.update({ where: { id: "ticket" }, data: { value: 0 } });
+      resetTicket = true;
+    }
+    return { deleted: orders.length, resetTicket };
+  });
+  publishOrders();
+  return result;
+}
+
+export async function resetTicketCounter() {
+  await prisma.counter.update({ where: { id: "ticket" }, data: { value: 0 } });
+  return formatTicket(0);
 }

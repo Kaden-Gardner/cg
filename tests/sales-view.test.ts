@@ -8,7 +8,7 @@ test("a sales export keeps pre-tax and tax in separate columns", () => {
     {
       ticket: "CG-12",
       businessDate: "2026-06-01",
-      customer: "Ada, Lovelace",
+      customer: "3FA9C01B",
       channel: "TRUCK",
       preTaxCents: 1500,
       taxCents: 0,
@@ -17,12 +17,13 @@ test("a sales export keeps pre-tax and tax in separate columns", () => {
       costCents: 400,
       totalCents: 1500,
       orderCount: 1,
-      items: "1x Commodore Burger",
+      items: "1x Commodore Burger, fries",
     },
   ]);
   const [header, row] = csv.split("\n");
   assert.match(header ?? "", /pre_tax,sales_tax/);
-  assert.match(row ?? "", /"Ada, Lovelace"/);
+  assert.match(row ?? "", /3FA9C01B/);
+  assert.match(row ?? "", /"1x Commodore Burger, fries"/);
   assert.match(row ?? "", /15\.00,0\.00/);
 });
 

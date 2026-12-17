@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { channelLabel } from "@/lib/channels";
 import { elapsedLabel, money, STATUS_LABEL } from "@/lib/format";
 import type { OrderStatus, StaffOrder } from "@/lib/types";
+import { DeleteOrderDialog } from "./DeleteOrderDialog";
 import { FinishFields, emptyFinish, loyaltyPayload, type FinishDraft } from "./FinishFields";
 import { btnDanger, btnGold, btnPrimary, btnRoyal, Empty, LowStockBanner } from "./ui";
 
@@ -25,6 +26,9 @@ export function Board({ me }: { me: Me }) {
   const [drafts, setDrafts] = useState<Record<string, FinishDraft>>({});
   const [promoEnabled, setPromoEnabled] = useState(false);
   const [promoPoints, setPromoPoints] = useState(50);
+  const [pendingDelete, setPendingDelete] = useState<StaffOrder | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const seen = useRef<Set<string> | null>(null);
   const soundRef = useRef(false);
   useEffect(() => { soundRef.current = sound; }, [sound]);
@@ -110,7 +114,7 @@ export function Board({ me }: { me: Me }) {
                   <div className="flex justify-between gap-3">
                     <div>
                       <p className="font-serif text-2xl text-gold">{order.ticket}</p>
-                      <h3 className="font-serif text-2xl text-navy">{order.customerName}</h3>
+                      {order.customerName ? <h3 className="font-serif text-2xl text-navy">{order.customerName}</h3> : <p className="text-sm text-muted">No name on this ticket.</p>}
                     </div>
                     <div className="text-right">
                       <p className="font-bold">{elapsedLabel(order.createdAt, now)}</p>
@@ -161,6 +165,7 @@ export function Board({ me }: { me: Me }) {
                     {order.status === "preparing" && <button type="button" onClick={() => order.id && void setStatus(order.id, "ready")} className={btnGold}>Mark ready</button>}
                     {order.status === "ready" && <button type="button" onClick={() => order.id && void setStatus(order.id, "completed")} className={btnPrimary}>Complete</button>}
                     <button type="button" onClick={() => order.id && void setStatus(order.id, "cancelled")} className={btnDanger}>Cancel</button>
+                    <button type="button" data-testid="delete-order" onClick={() => { setDeleteError(""); setPendingDelete(order); }} className={btnDanger}>Delete</button>
                   </div>
                 </article>
               ))}
@@ -168,6 +173,28 @@ export function Board({ me }: { me: Me }) {
           );
         })}
       </div>
+      {pendingDelete && (
+        <DeleteOrderDialog
+          ticket={pendingDelete.ticket}
+          busy={deleteBusy}
+          error={deleteError}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            if (!pendingDelete.id) return;
+            setDeleteBusy(true);
+            setDeleteError("");
+            void fetch(`/api/staff/orders/${pendingDelete.id}`, { method: "DELETE" }).then(async (res) => {
+              setDeleteBusy(false);
+              if (!res.ok) {
+                const data = (await res.json()) as { error?: string };
+                setDeleteError(data.error || "Couldn't delete that order.");
+                return;
+              }
+              setPendingDelete(null);
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

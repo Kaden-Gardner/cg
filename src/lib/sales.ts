@@ -4,6 +4,7 @@ import { prisma, dec } from "./prisma";
 import type { LineSnapshot } from "./types";
 import { eachDate, hourInTimeZone, hourLabel, weekdayOf } from "./dates";
 import type { CsvSale, SalesView } from "./sales-view";
+import { formatTicket } from "./ticket";
 
 const WEEKDAY_ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -147,9 +148,9 @@ export async function salesLedger(start: string, end: string): Promise<CsvSale[]
   return orders.map((order) => {
     const lines = asLines(order.items);
     return {
-      ticket: `CG-${order.ticketNumber}`,
+      ticket: formatTicket(order.ticketNumber),
       businessDate: order.businessDate,
-      customer: order.customerName,
+      customer: order.customerCode ?? "",
       channel: order.channel,
       preTaxCents: order.grossCents,
       taxCents: order.taxCents,
