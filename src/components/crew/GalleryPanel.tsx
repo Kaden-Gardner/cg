@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LocationEditor } from "./LocationEditor";
 
 const SLOTS: [string, string][] = [
   ["heroPhoto", "Hero"], ["homeGallery1", "Home 1"], ["homeGallery2", "Home 2"], ["homeGallery3", "Home 3"], ["homeGallery4", "Home 4"],
@@ -18,6 +19,7 @@ export function GalleryPanel() {
     window.location.reload();
   }
   return (
+    <div className="space-y-8">
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {SLOTS.map(([key, label]) => (
         <label key={key} className="deck-card p-4">
@@ -32,6 +34,8 @@ export function GalleryPanel() {
           <input type="file" accept="image/jpeg,image/png,image/webp" className="mt-2 block text-sm" onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(`menu:${item.id}`, file); }} />
         </label>
       ))}
+    </div>
+    <LocationEditor />
     </div>
   );
 }

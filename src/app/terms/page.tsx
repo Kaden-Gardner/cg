@@ -29,7 +29,9 @@ export default function TermsPage() {
 
       <section className="mt-8 space-y-3 text-primary-warm">
         <h2 className="font-serif-warm text-2xl font-bold">Points</h2>
-        <p>Points are earned and used only at the truck, when you show your code. They have no cash value. You can&apos;t spend them online. The truck may change or end the points program.</p>
+        <p>Points are earned and used only at the truck, when you show your code. They have no cash value, and you can&apos;t spend them online. The truck may change or end the program.</p>
+        <p>Each item priced at $3.00 or more earns 1 point per item you buy. Anything under $3.00, such as a soda or Coastal Cob, earns none. A Paradise Combo earns 5 points, and the food inside that combo does not earn more on top. Bermuda Style earns 10 points each. The Skipper and The Captain G earn 5 each. The Presidential Suite earns 10. A line counts only its highest of those, and the quantity multiplies.</p>
+        <p>When you use points, each item&apos;s pre-tax price is rounded to the nearest nickel and then added up. One point covers $0.05 of that total. If you don&apos;t have enough, the crew charges you the regular price.</p>
       </section>
 
       <section className="mt-8 space-y-3 text-primary-warm">

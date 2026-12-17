@@ -87,6 +87,18 @@ model PushSubscription {
   createdAt  DateTime @default(now())
 }
 
+model SiteLocation {
+  id                 Int      @id @default(1)
+  currentPlace       String
+  nextPlace          String   @default("")
+  hours              String
+  directionsAddress  String
+  directionsUrl      String   @default("")
+  open               Boolean  @default(true)
+  updatedBy          String   @default("")
+  updatedAt          DateTime @default(now()) @updatedAt
+}
+
 model Settings {
   id                 Int         @id @default(1)
   salesTaxPercent    Decimal     @default(0) @db.Decimal(6, 3)

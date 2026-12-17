@@ -18,4 +18,13 @@ if (!process.env.DATABASE_URL?.trim()) {
   process.exit(0);
 }
 
-execSync("npx prisma migrate deploy", { stdio: "inherit" });
+for (let attempt = 1; attempt <= 3; attempt += 1) {
+  try {
+    execSync("npx prisma migrate deploy", { stdio: "inherit" });
+    break;
+  } catch (error) {
+    if (attempt === 3) throw error;
+    console.log(`Migration lock was busy. Retrying (${attempt} of 3)…`);
+    execSync("sleep 5");
+  }
+}

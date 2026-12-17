@@ -31,7 +31,7 @@ export function SiteFrame({
   const [menuOpen, setMenuOpen] = useState(false);
   const href = (path: string) => (hashNav ? path.replace("/#", "#") : path);
   return (
-    <div className="min-h-screen">
+    <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-40 border-b border-amber-300/30 bg-white/90 shadow-sm backdrop-blur-md">
         <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link href={hashNav ? "#home" : "/"} onClick={onLogoClick} className="flex min-w-0 items-center gap-3">
@@ -43,14 +43,18 @@ export function SiteFrame({
           </Link>
           <nav className="hidden items-center gap-6 text-sm font-semibold text-primary-warm md:flex">
             {LINKS.map(([path, label]) => (
-              <a key={path} href={href(path)} className="whitespace-nowrap hover:text-amber-600">{label}</a>
+              label === "Order Online" && onOrder ? (
+                <button key={path} type="button" onClick={onOrder} className="whitespace-nowrap hover:text-amber-600">{label}</button>
+              ) : (
+                <a key={path} href={href(path)} className="whitespace-nowrap hover:text-amber-600">{label}</a>
+              )
             ))}
             <Link href="/account" className="whitespace-nowrap hover:text-amber-600">{accountLabel}</Link>
           </nav>
           <div className="flex items-center gap-2">
             <Link href="/account" className="rounded-full border border-amber-400/60 px-2.5 py-2 text-sm font-bold text-primary-warm md:hidden">{accountLabel}</Link>
             {onOrder ? (
-              <button type="button" onClick={onOrder} className="hidden items-center gap-1.5 rounded-full bg-fire-warm px-5 py-2.5 text-sm font-bold text-white shadow-md sm:inline-flex">
+              <button type="button" data-testid="order-online" onClick={onOrder} className="hidden items-center gap-1.5 rounded-full bg-fire-warm px-5 py-2.5 text-sm font-bold text-white shadow-md sm:inline-flex">
                 Order Online{orderCount > 0 ? ` · ${orderCount}` : ""}
               </button>
             ) : (
@@ -64,14 +68,18 @@ export function SiteFrame({
         {menuOpen && (
           <div className="space-y-2 border-t border-amber-200/50 bg-white/95 px-5 py-4 text-sm font-semibold text-primary-warm md:hidden">
             {LINKS.map(([path, label]) => (
-              <a key={path} href={href(path)} onClick={() => setMenuOpen(false)} className="block rounded-xl px-3 py-2 hover:bg-amber-50">{label}</a>
+              label === "Order Online" && onOrder ? (
+                <button key={path} type="button" onClick={() => { setMenuOpen(false); onOrder(); }} className="block w-full rounded-xl px-3 py-2 text-left hover:bg-amber-50">{label}</button>
+              ) : (
+                <a key={path} href={href(path)} onClick={() => setMenuOpen(false)} className="block rounded-xl px-3 py-2 hover:bg-amber-50">{label}</a>
+              )
             ))}
             <Link href="/account" onClick={() => setMenuOpen(false)} className="block rounded-xl px-3 py-2 hover:bg-amber-50">{accountLabel}</Link>
           </div>
         )}
       </header>
-      {children}
-      <footer className="mt-8 bg-navy-warm text-sky-100/80">
+      <div className="flex-1">{children}</div>
+      <footer className="bg-navy-warm text-sky-100/80">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-10 sm:flex-row sm:px-6 lg:px-8">
           <div className="text-center sm:text-left">
             <div className="font-serif-warm text-xl font-bold text-white">CAPTAIN G&apos;S</div>

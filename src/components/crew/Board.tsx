@@ -5,6 +5,7 @@ import { channelLabel } from "@/lib/channels";
 import { elapsedLabel, money, STATUS_LABEL } from "@/lib/format";
 import type { OrderStatus, StaffOrder } from "@/lib/types";
 import { DeleteOrderDialog } from "./DeleteOrderDialog";
+import { earnLinesFromItems } from "@/lib/points";
 import { FinishFields, emptyFinish, loyaltyPayload, type FinishDraft } from "./FinishFields";
 import { btnDanger, btnGold, btnPrimary, btnRoyal, Empty, LowStockBanner } from "./ui";
 
@@ -156,6 +157,7 @@ export function Board({ me }: { me: Me }) {
                         draft={draftFor(order.id)}
                         promoEnabled={promoEnabled}
                         promoPoints={promoPoints}
+                        lines={earnLinesFromItems(order.items)}
                         onChange={(next) => order.id && setDrafts((current) => ({ ...current, [order.id!]: next }))}
                       />
                     </div>

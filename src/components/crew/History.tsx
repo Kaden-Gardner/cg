@@ -5,6 +5,7 @@ import { channelLabel } from "@/lib/channels";
 import { money, STATUS_LABEL, when } from "@/lib/format";
 import type { OrderStatus, StaffOrder, StatusEvent } from "@/lib/types";
 import { BulkDeleteDialog, DeleteOrderDialog } from "./DeleteOrderDialog";
+import { earnLinesFromItems } from "@/lib/points";
 import { FinishFields, emptyFinish, loyaltyPayload, type FinishDraft } from "./FinishFields";
 import { btnDanger, btnGold, btnPrimary, btnRoyal, Empty, formatQty, LoadingBlock, StatusPill } from "./ui";
 
@@ -329,7 +330,7 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
               )}
             </section>
             {order.status === "ready" && (
-              <FinishFields draft={draft} onChange={setDraft} promoEnabled={promoEnabled} promoPoints={promoPoints} />
+              <FinishFields draft={draft} onChange={setDraft} promoEnabled={promoEnabled} promoPoints={promoPoints} lines={earnLinesFromItems(order.items)} />
             )}
             <div className="grid gap-2">
               {order.status === "received" && <button type="button" className={btnRoyal} disabled={busy} onClick={() => void setStatus("preparing")}>Start preparing</button>}

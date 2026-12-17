@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { normalizeCustomerCode } from "./customer-code";
-import { awardPointsForLines, choosePointsAction, redemptionPlan, type PointsLine } from "./points";
+import { awardPointsForLines, choosePointsAction, earnLinesFromItems, lineChargeCents, redemptionPlan, type EarnLine } from "./points";
 import { formatTicket } from "./ticket";
 
 type Tx = Prisma.TransactionClient;
@@ -36,14 +36,8 @@ export type LoyaltyInput = {
   promoPoints?: boolean;
 };
 
-function lineFlags(value: unknown): PointsLine[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((row) => {
-    if (!row || typeof row !== "object") return [];
-    const item = row as { itemId?: unknown; bermuda?: unknown };
-    if (typeof item.itemId !== "string") return [];
-    return [{ itemId: item.itemId, bermuda: item.bermuda === true }];
-  });
+function redemptionLines(lines: EarnLine[]) {
+  return lines.map((line) => ({ lineCents: lineChargeCents(line) }));
 }
 
 export async function applyCompletionLoyalty(
@@ -76,8 +70,9 @@ export async function applyCompletionLoyalty(
   let redeemed = 0;
   let note = `Customer code ${code}`;
 
+  const lines = earnLinesFromItems(order.items);
   if (action === "use") {
-    const plan = redemptionPlan(customer.pointsBalance, order.totalCents);
+    const plan = redemptionPlan(customer.pointsBalance, redemptionLines(lines));
     if (!plan.ok) throw new PointsRejected(plan.message, plan.balance, plan.needed, plan.shortfall);
     if (plan.needed > 0) {
       const claimed = await tx.customer.updateMany({
@@ -86,7 +81,7 @@ export async function applyCompletionLoyalty(
       });
       if (claimed.count !== 1) {
         const fresh = await tx.customer.findUnique({ where: { id: customer.id } });
-        const again = redemptionPlan(fresh?.pointsBalance ?? 0, order.totalCents);
+        const again = redemptionPlan(fresh?.pointsBalance ?? 0, redemptionLines(lines));
         throw new PointsRejected(again.message || "Not enough points — charge the customer", again.balance, again.needed, again.shortfall);
       }
     }
@@ -103,7 +98,7 @@ export async function applyCompletionLoyalty(
     redeemed = plan.needed;
     note = `Used ${plan.needed} points · ${code}`;
   } else if (action === "award" || action === "promo") {
-    const points = awardPointsForLines(lineFlags(order.items), {
+    const points = awardPointsForLines(lines, {
       promo: action === "promo",
       promoPoints: settings?.pointsPromo ?? 50,
     });

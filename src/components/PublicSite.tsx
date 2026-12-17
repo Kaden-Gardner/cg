@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { money } from "@/lib/format";
+import { dockLabel, mapsOpenUrl } from "@/lib/location";
 import { SiteFrame } from "./SiteFrame";
 import { PUBLIC_CATEGORIES, categoryTone, type MenuItem } from "@/lib/menu";
 import { DRINKS, SIDES, emptySelection, priceFields, quote, type Selection } from "@/lib/pricing";
@@ -36,6 +37,8 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
   const [authAgree, setAuthAgree] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const canOrder = Boolean(visitor && visitor !== "loading");
 
   useEffect(() => {
     fetch("/api/account/me", { cache: "no-store" }).then(async (res) => {
@@ -169,15 +172,35 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
     data.settings.otherDeliveryUrl && { href: data.settings.otherDeliveryUrl, title: data.settings.otherDeliveryName || "Delivery", copy: "Another way to get Captain G's delivered.", icon: "📦", tone: "bg-sky-50 text-blue-700", cta: "Order for delivery →" },
   ].filter((link): link is { href: string; title: string; copy: string; icon: string; tone: string; cta: string } => Boolean(link));
 
-  async function seeTheSite() {
-    const res = await fetch("/api/guest/start", { method: "POST" });
-    const data = (await res.json()) as { guest?: { number: number }; error?: string };
-    if (!res.ok || !data.guest) {
-      setError(data.error || "Couldn't start a guest visit.");
+  function beginOrder() {
+    if (!canOrder) {
+      setWelcomeOpen(true);
       return;
     }
-    setVisitor({ kind: "guest", number: data.guest.number });
-    setName(`Guest ${data.guest.number}`);
+    setCartOpen(true);
+  }
+
+  async function continueAsGuest() {
+    const res = await fetch("/api/guest/start", { method: "POST" });
+    const body = (await res.json()) as { guest?: { number: number }; error?: string };
+    if (!res.ok || !body.guest) {
+      if (res.status === 400) {
+        const me = await fetch("/api/account/me", { cache: "no-store" });
+        const next = (await me.json()) as { visitor?: { kind: "customer"; code: string } | { kind: "guest"; number: number } | null };
+        if (next.visitor) {
+          setVisitor(next.visitor);
+          setWelcomeOpen(false);
+          setCartOpen(true);
+          return;
+        }
+      }
+      setError(body.error || "Couldn't start a guest visit.");
+      return;
+    }
+    setVisitor({ kind: "guest", number: body.guest.number });
+    setName(`Guest ${body.guest.number}`);
+    setWelcomeOpen(false);
+    document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" });
   }
 
   return (
@@ -186,7 +209,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
       hashNav
       accountLabel={visitor && visitor !== "loading" ? "Account" : "Sign in"}
       orderCount={count}
-      onOrder={() => setCartOpen(true)}
+      onOrder={beginOrder}
       onLogoClick={onLogoClick}
     >
       <main>
@@ -266,7 +289,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
             <input value={search} onChange={(event) => setSearch(event.target.value)} type="search" placeholder="Search burgers, kolaches, sides, combos..." className="w-full max-w-md rounded-full border border-amber-300/60 bg-white/90 px-5 py-3 text-sm shadow-sm outline-none" />
           </div>
           <div className="grid gap-7 md:grid-cols-2 lg:grid-cols-3">
-            {visible.map((item) => <MenuCard key={item.id} item={item} onAdd={() => setDialog({ item, lineId: null, selection: emptySelection(item) })} />)}
+            {visible.map((item) => <MenuCard key={item.id} item={item} canOrder={canOrder} onAdd={() => setDialog({ item, lineId: null, selection: emptySelection(item) })} />)}
           </div>
           <div className="flex items-center justify-between border-t border-amber-300/30 pt-4 text-xs text-muted-warm">
             <span>Prices subject to change. All items available individually.</span>
@@ -289,7 +312,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
                     <div className="flex items-center justify-between"><span className="text-[11px] font-bold uppercase text-orange-300">△ Bermuda Style</span><span className="font-serif-warm text-lg font-bold text-amber-300">{item.priceLabel}</span></div>
                     <h4 className="font-serif-warm text-xl font-bold">{item.name}</h4>
                     <p className="flex-1 text-sm text-sky-100/75">{item.description}</p>
-                    <button type="button" onClick={() => setDialog({ item, lineId: null, selection: emptySelection(item) })} className="rounded-full bg-orange-500 px-4 py-2.5 text-sm font-bold">Add to order</button>
+                    {canOrder && <button type="button" onClick={() => setDialog({ item, lineId: null, selection: emptySelection(item) })} className="rounded-full bg-orange-500 px-4 py-2.5 text-sm font-bold">Add to order</button>}
                   </article>
                 ))}
               </div>
@@ -305,15 +328,15 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
                 <h2 className="text-3xl font-bold text-white sm:text-5xl">SS Retirement</h2>
                 <p className="max-w-xl text-sky-100/85">Our rolling cruise ship brings the Captain G&apos;s grill straight to local parks, neighborhoods, and weekend events. Check where we&apos;re docked today!</p>
                 <div className="space-y-4 rounded-3xl border border-white/15 bg-white/10 p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-bold uppercase tracking-wider text-sky-200">Current Port / Location</span><span className="rounded-full border border-emerald-300/30 bg-emerald-400/20 px-3 py-1 text-xs font-bold text-emerald-200">● Docked & Serving</span></div>
-                  <div className="font-serif-warm text-2xl font-bold text-amber-300 sm:text-3xl">Town Square Harbor Park — Main Lot</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-bold uppercase tracking-wider text-sky-200">Current Port / Location</span><DockBadge open={data.location.open} /></div>
+                  <div className="font-serif-warm text-2xl font-bold text-amber-300 sm:text-3xl">{data.location.currentPlace}</div>
                   <div className="grid gap-4 border-t border-white/10 pt-2 text-sm sm:grid-cols-2">
-                    <div><div className="text-xs font-bold uppercase text-sky-200/80">Serving Hours</div><div className="font-semibold">Today • 7:00 AM – 2:00 PM</div></div>
-                    <div><div className="text-xs font-bold uppercase text-sky-200/80">Next Stop</div><div className="font-semibold">Saturday Farmers Market • 8:00 AM</div></div>
+                    <div><div className="text-xs font-bold uppercase text-sky-200/80">Serving Hours</div><div className="font-semibold">{data.location.hours}</div></div>
+                    {data.location.nextPlace.trim() && <div><div className="text-xs font-bold uppercase text-sky-200/80">Next Stop</div><div className="font-semibold">{data.location.nextPlace}</div></div>}
                   </div>
                   <p className="text-sm italic text-sky-100/80">Look for the blue-and-gold cruise ship awning and follow the smell of fresh kolaches!</p>
                 </div>
-                <a href="https://www.google.com/maps/search/?api=1&query=Town%20Square%20Harbor%20Park" target="_blank" rel="noopener noreferrer" className="inline-flex rounded-full bg-gold-warm px-6 py-3 text-sm font-bold text-[#0f2544]">📍 Get Directions</a>
+                <a href={mapsOpenUrl(data.location.directionsAddress, data.location.directionsUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-full bg-gold-warm px-6 py-3 text-sm font-bold text-[#0f2544]">📍 Get Directions</a>
               </div>
               <div className="flex flex-col justify-center bg-accent-soft/60 p-6 sm:p-8 lg:col-span-5">
                 <Frame src={data.photos.truckPhoto} emoji="🚢" label="SS Retirement Food Truck" className="aspect-[4/3] w-full overflow-hidden rounded-[22px] lg:aspect-square" />
@@ -340,7 +363,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
                 <span className="text-sm font-bold text-fire-warm">{link.cta}</span>
               </a>
             ))}
-            <button type="button" onClick={() => setCartOpen(true)} className="cozy-card flex flex-col justify-between space-y-4 p-6 text-left">
+            <button type="button" onClick={beginOrder} className="cozy-card flex flex-col justify-between space-y-4 p-6 text-left">
               <div className="space-y-3">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-2xl text-blue-700">⚓</div>
                 <h3 className="text-xl font-bold text-primary-warm">Direct Pickup</h3>
@@ -389,7 +412,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
 
       {count > 0 && !cartOpen && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-amber-300/40 bg-white p-3 md:hidden">
-          <button type="button" onClick={() => setCartOpen(true)} className="flex w-full items-center justify-between rounded-full bg-navy-warm px-5 py-3 font-bold text-amber-300">
+          <button type="button" onClick={beginOrder} className="flex w-full items-center justify-between rounded-full bg-navy-warm px-5 py-3 font-bold text-amber-300">
             <span>View order · {count}</span><span>{money(gross + tax)}</span>
           </button>
         </div>
@@ -463,7 +486,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
           </form>
         </div>
       )}
-      {visitor === null && (
+      {welcomeOpen && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#faf7f0]/80 px-4 backdrop-blur-sm" data-testid="welcome-gate">
           <div className="cozy-card w-full max-w-md space-y-5 p-8 text-center shadow-[0_24px_50px_-28px_rgba(15,37,68,0.55)]">
             <img src="/logo.png" alt="Captain G's" className="mx-auto h-20 w-auto" />
@@ -471,7 +494,7 @@ export function PublicSite({ data }: { data: PublicSiteData }) {
             <h2 className="text-3xl font-bold text-primary-warm">How would you like to come in?</h2>
             <p className="text-sm text-muted-warm">Ordering needs a guest visit or an account. Guests get a name for this browser session. Accounts earn points.</p>
             {error && <p className="text-sm font-semibold text-fire-warm">{error}</p>}
-            <button type="button" data-testid="see-the-site" onClick={() => void seeTheSite()} className="w-full rounded-full bg-navy-warm py-3.5 font-bold text-amber-300">See the site</button>
+            <button type="button" data-testid="continue-as-guest" onClick={() => void continueAsGuest()} className="w-full rounded-full bg-navy-warm py-3.5 font-bold text-amber-300">Continue as guest</button>
             <Link href="/account" className="block w-full rounded-full bg-fire-warm py-3.5 font-bold text-white">Log in</Link>
             <Link href="/account?signup=1" className="block text-sm font-bold text-royal-warm">Create an account</Link>
           </div>
@@ -493,7 +516,16 @@ function uniquePrice(values: (number | null | undefined)[]) {
   return "See item";
 }
 
-function MenuCard({ item, onAdd }: { item: Item; onAdd: () => void }) {
+function DockBadge({ open }: { open: boolean }) {
+  return (
+    <span data-testid="dock-status" className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${open ? "border-emerald-300/30 bg-emerald-400/20 text-emerald-200" : "border-rose-300/40 bg-rose-500/20 text-rose-100"}`}>
+      <span className={`h-2 w-2 rounded-full ${open ? "bg-emerald-300" : "bg-rose-400"}`} aria-hidden />
+      {dockLabel(open)}
+    </span>
+  );
+}
+
+function MenuCard({ item, onAdd, canOrder }: { item: Item; onAdd: () => void; canOrder: boolean }) {
   return (
     <article className="cozy-card flex flex-col space-y-3.5 p-5">
       <Frame src={item.photoUrl ?? undefined} emoji={item.emoji} label={item.name} className="aspect-[4/3] w-full overflow-hidden rounded-[18px]" />
@@ -511,9 +543,9 @@ function MenuCard({ item, onAdd }: { item: Item; onAdd: () => void }) {
           {item.options.map((option) => <span key={option} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">{option}</span>)}
         </div>
       )}
-      {item.orderable ? (
+      {item.orderable && canOrder ? (
         <button type="button" onClick={onAdd} className="rounded-full bg-navy-warm px-4 py-2.5 text-sm font-bold text-amber-300">Add to order</button>
-      ) : (
+      ) : item.orderable ? null : (
         <button type="button" disabled className="rounded-full bg-slate-200 px-4 py-2.5 text-sm font-bold text-slate-500">Coming soon</button>
       )}
     </article>

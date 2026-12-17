@@ -57,7 +57,7 @@ export function SettingsPanel() {
       <p className="text-sm text-muted">Completing an order still deducts if stock was not taken earlier. Cancelling or refunding a completed order puts the ingredients back. A ticket is never deducted twice.</p>
       <fieldset className="rounded-2xl border border-navy/10 p-4">
         <legend className="px-1 font-serif text-xl text-navy">Points promo</legend>
-        <p className="text-sm text-muted">Off by default. When it&apos;s on, a ready ticket can award this many points instead of the usual 1, 5, or 10. It can&apos;t be combined with using points.</p>
+        <p className="text-sm text-muted">Off by default. When it&apos;s on, a ready ticket can award this many points instead of the points the items would earn. It can&apos;t be combined with using points.</p>
         <label className="mt-3 flex items-center gap-2 text-sm font-bold">
           <input type="checkbox" checked={settings.pointsPromoEnabled} onChange={(event) => setSettings({ ...settings, pointsPromoEnabled: event.target.checked })} />
           Allow the promo on tickets

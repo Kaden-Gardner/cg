@@ -1,5 +1,7 @@
 "use client";
 
+import { earnPoints, lineChargeCents, pointsNeededForLines, type EarnLine } from "@/lib/points";
+
 export type FinishDraft = {
   code: string;
   award: boolean;
@@ -26,12 +28,16 @@ export function FinishFields({
   onChange,
   promoEnabled,
   promoPoints,
+  lines = [],
 }: {
   draft: FinishDraft;
   onChange: (next: FinishDraft) => void;
   promoEnabled: boolean;
   promoPoints: number;
+  lines?: EarnLine[];
 }) {
+  const earned = earnPoints(lines);
+  const needed = pointsNeededForLines(lines.map((line) => ({ lineCents: lineChargeCents(line) })));
   function set(partial: Partial<FinishDraft>) {
     onChange({ ...draft, message: "", balance: undefined, shortfall: undefined, ...partial });
   }
@@ -80,6 +86,13 @@ export function FinishFields({
         Use points
       </label>
       <p className="text-xs text-muted">Award and use points can&apos;t both be checked. Points are only moved at the truck.</p>
+      {draft.award && (
+        <p data-testid="points-breakdown" className="text-sm text-navy">
+          {earned.rows.length ? earned.rows.map((row) => row.label).join(", ") : "No items on this ticket"}
+          {" · "}{earned.points} {earned.points === 1 ? "point" : "points"}
+        </p>
+      )}
+      {draft.use && <p className="text-sm text-navy">Needs {needed} points, after each line rounds to the nearest nickel.</p>}
       {draft.message && (
         <p data-testid="points-message" className="text-sm font-semibold text-navy">
           {draft.message}
