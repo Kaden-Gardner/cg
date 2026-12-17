@@ -1,6 +1,6 @@
 import { assertWriteOrigin, json, logSafe, readJson } from "@/lib/http";
 import { requireCrew, requireManager } from "@/lib/guard";
-import { businessDate } from "@/lib/dates";
+import { businessDate, TRUCK_TIME_ZONE } from "@/lib/dates";
 import { adjustInventory } from "@/lib/inventory";
 import { prisma, dec } from "@/lib/prisma";
 import { unitCostFromPack } from "@/lib/money";
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
           quantityAfter: Number(input.onHand),
           reason: "RESTOCK",
           note: "Opening count",
-          businessDate: businessDate(settings?.timeZone || "America/Chicago"),
+          businessDate: businessDate(settings?.timeZone || TRUCK_TIME_ZONE),
         },
       });
     }

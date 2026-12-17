@@ -1,7 +1,7 @@
 import { json, logSafe } from "@/lib/http";
 import { requireCrew } from "@/lib/guard";
 import { prisma } from "@/lib/prisma";
-import { isIsoDate, rangeFor, type RangePreset } from "@/lib/dates";
+import { isIsoDate, rangeFor, TRUCK_TIME_ZONE, type RangePreset } from "@/lib/dates";
 import { salesLedger } from "@/lib/sales";
 import { salesCsv } from "@/lib/sales-view";
 
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   if (!crew) return json({ error: "Crew sign-in required." }, 401);
   const url = new URL(req.url);
   const settings = await prisma.settings.findUnique({ where: { id: 1 } });
-  const timeZone = settings?.timeZone || "America/Chicago";
+  const timeZone = settings?.timeZone || TRUCK_TIME_ZONE;
   const named = url.searchParams.get("range");
   let start = "";
   let end = "";

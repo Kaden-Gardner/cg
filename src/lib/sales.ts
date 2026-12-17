@@ -2,7 +2,7 @@ import type { RatioBasis } from "./money";
 import { summarize, type MoneyOrder } from "./money";
 import { prisma, dec } from "./prisma";
 import type { LineSnapshot } from "./types";
-import { eachDate, hourInTimeZone, hourLabel, weekdayOf } from "./dates";
+import { eachDate, hourInTimeZone, hourLabel, TRUCK_TIME_ZONE, weekdayOf } from "./dates";
 import type { CsvSale, SalesView } from "./sales-view";
 import { formatTicket } from "./ticket";
 
@@ -29,7 +29,7 @@ export async function loadSales(input: { start: string; end: string; basis: Rati
     prisma.menuItem.findMany({ select: { id: true, category: true, name: true } }),
   ]);
   const categoryById = new Map(menu.map((item) => [item.id, item.category || "Other"]));
-  const timeZone = settings?.timeZone || "America/Chicago";
+  const timeZone = settings?.timeZone || TRUCK_TIME_ZONE;
   const moneyOrders: MoneyOrder[] = orders.map((order) => {
     const lines = asLines(order.items);
     return {

@@ -2,7 +2,7 @@ import { json, logSafe } from "@/lib/http";
 import { requireCrew } from "@/lib/guard";
 import { lowStockItems } from "@/lib/inventory";
 import { prisma, dec } from "@/lib/prisma";
-import { businessDate, rangeFor } from "@/lib/dates";
+import { businessDate, rangeFor, TRUCK_TIME_ZONE } from "@/lib/dates";
 import { loadSales } from "@/lib/sales";
 import type { RatioBasis } from "@/lib/money";
 
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const basis: RatioBasis = new URL(req.url).searchParams.get("basis") === "gross" ? "gross" : "net";
   try {
     const settings = await prisma.settings.findUnique({ where: { id: 1 } });
-    const timeZone = settings?.timeZone || "America/Chicago";
+    const timeZone = settings?.timeZone || TRUCK_TIME_ZONE;
     const today = businessDate(timeZone);
     const week = rangeFor("week", timeZone);
     const [todaySales, weekSales, low, grouped] = await Promise.all([

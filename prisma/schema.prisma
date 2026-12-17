@@ -93,7 +93,7 @@ model Settings {
   salesTaxEnabled    Boolean     @default(false)
   stockDeductOn      DeductWhen  @default(COMPLETED)
   ratioBasis         RatioBasis  @default(NET)
-  timeZone           String      @default("America/Chicago")
+  timeZone           String      @default("America/Denver")
   doordashUrl        String      @default("")
   uberEatsUrl        String      @default("")
   grubhubUrl         String      @default("")

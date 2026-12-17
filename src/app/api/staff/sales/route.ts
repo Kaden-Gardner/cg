@@ -1,7 +1,7 @@
 import { json, logSafe } from "@/lib/http";
 import { requireCrew } from "@/lib/guard";
 import { prisma } from "@/lib/prisma";
-import { isIsoDate, rangeFor, type RangePreset } from "@/lib/dates";
+import { isIsoDate, rangeFor, TRUCK_TIME_ZONE, type RangePreset } from "@/lib/dates";
 import { loadSales } from "@/lib/sales";
 import type { RatioBasis } from "@/lib/money";
 
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const basis: RatioBasis = url.searchParams.get("basis") === "gross" ? "gross" : "net";
   const settings = await prisma.settings.findUnique({ where: { id: 1 } });
-  const timeZone = settings?.timeZone || "America/Chicago";
+  const timeZone = settings?.timeZone || TRUCK_TIME_ZONE;
   const named = preset(url.searchParams.get("range"));
   let start = "";
   let end = "";

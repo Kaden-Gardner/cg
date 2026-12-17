@@ -1,6 +1,6 @@
 import { assertWriteOrigin, json, readJson } from "@/lib/http";
 import { requireCrew, requireManager } from "@/lib/guard";
-import { businessDate } from "@/lib/dates";
+import { businessDate, TRUCK_TIME_ZONE } from "@/lib/dates";
 import { adjustInventory } from "@/lib/inventory";
 import { prisma } from "@/lib/prisma";
 import { unitCostFromPack } from "@/lib/money";
@@ -35,7 +35,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
         quantity: Number(input.quantity),
         note: String(input.note ?? "").slice(0, 200),
         employeeId: crew.employeeDbId,
-        businessDate: businessDate(settings?.timeZone || "America/Chicago"),
+        businessDate: businessDate(settings?.timeZone || TRUCK_TIME_ZONE),
         packPriceCents: input.packPriceCents == null ? undefined : Number(input.packPriceCents),
         packSize: input.packSize == null ? undefined : Number(input.packSize),
       });

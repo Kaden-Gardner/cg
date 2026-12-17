@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { money, STATUS_LABEL } from "@/lib/format";
+import { money, STATUS_LABEL, when } from "@/lib/format";
 import type { OrderStatus, PublicOrder } from "@/lib/types";
 import { SiteFrame } from "./SiteFrame";
 
@@ -56,6 +56,7 @@ export function TicketStatus({ token }: { token: string }) {
             <p data-testid="ticket-status" className="mt-4 inline-flex rounded-full bg-navy px-4 py-1.5 text-sm font-bold text-amber-300">
               {STATUS_LABEL[order.status]}
             </p>
+            <p className="mt-3 text-sm text-muted">Placed {when(order.createdAt)}</p>
             {order.status !== "cancelled" && order.status !== "refunded" ? (
               <ol className="mt-6 grid grid-cols-4 gap-2">
                 {STEPS.map((step, index) => {

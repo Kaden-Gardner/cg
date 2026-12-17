@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { money, STATUS_LABEL } from "@/lib/format";
+import { money, STATUS_LABEL, when } from "@/lib/format";
 import { downloadReceipt, type ReceiptTicket } from "@/lib/receipt";
 import { SiteFrame } from "./SiteFrame";
 import type { OrderStatus } from "@/lib/types";
@@ -212,6 +212,7 @@ function OpenTickets({ tickets, onReceipt }: { tickets: OpenTicket[]; onReceipt:
             <div>
               <p className="font-serif-warm text-3xl font-bold text-primary-warm">{ticket.ticket}</p>
               <p className="text-sm font-semibold text-royal-warm">{STATUS_LABEL[ticket.status]}</p>
+              <p className="text-sm text-muted-warm">{when(ticket.createdAt)}</p>
               {ticket.customerName && <p className="mt-1 text-sm text-muted-warm">Name on the ticket: {ticket.customerName}</p>}
             </div>
             <button type="button" aria-label={`Download receipt for ${ticket.ticket}`} className="rounded-full border border-[#c99636]/50 bg-white p-2.5 text-[#0f2544] shadow-sm" onClick={() => onReceipt(ticket)}>

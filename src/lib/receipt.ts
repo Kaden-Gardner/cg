@@ -1,4 +1,4 @@
-import { money } from "./format";
+import { money, when } from "./format";
 
 export type ReceiptTicket = {
   ticket: string;
@@ -103,10 +103,9 @@ export async function renderReceipt(ticket: ReceiptTicket): Promise<Blob> {
   ctx.fillStyle = "#1e4b8f";
   ctx.font = `700 16px ${sans}`;
   ctx.fillText(ticket.customerName || "Pickup", width / 2, 206);
-  const when = new Date(ticket.createdAt);
   ctx.fillStyle = "#5a6b80";
   ctx.font = `500 13px ${sans}`;
-  ctx.fillText(Number.isNaN(when.getTime()) ? ticket.createdAt : when.toLocaleString(), width / 2, 228);
+  ctx.fillText(when(ticket.createdAt), width / 2, 228);
 
   let y = 258;
   ctx.textAlign = "left";

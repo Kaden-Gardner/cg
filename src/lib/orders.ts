@@ -7,7 +7,7 @@ import { prisma, dec } from "./prisma";
 import { toMenuItem } from "./menu-record";
 import { cleanText } from "./text";
 import type { LineSnapshot, OrderStatus as PublicStatus, StatusEvent } from "./types";
-import { businessDate, isIsoDate } from "./dates";
+import { businessDate, isIsoDate, TRUCK_TIME_ZONE } from "./dates";
 import { publishOrders } from "./events";
 import { notifyNewOrder } from "./notify";
 import { planStockAction } from "./stock";
@@ -140,7 +140,7 @@ export async function createSiteOrder(
   const pickupNote = input.pickupNote == null || input.pickupNote === "" ? "" : cleanText(input.pickupNote, 240);
   if (pickupNote == null) throw new OrderError("Shorten the pickup note.");
   const priced = await priceCart(Array.isArray(input.items) ? input.items : [], "TRUCK", 1);
-  const day = businessDate(priced.settings?.timeZone || "America/Chicago");
+  const day = businessDate(priced.settings?.timeZone || TRUCK_TIME_ZONE);
   const token = randomBytes(32).toString("base64url");
   const created = await prisma.$transaction(async (tx) => {
     const ticketNumber = await allocateTicketNumber(tx);

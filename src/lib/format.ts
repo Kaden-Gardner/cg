@@ -1,4 +1,15 @@
+import { TRUCK_TIME_ZONE } from "./dates";
 import type { OrderStatus } from "./types";
+
+const clock = new Intl.DateTimeFormat("en-US", {
+  timeZone: TRUCK_TIME_ZONE,
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hourCycle: "h12",
+});
 
 export function money(cents: number): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -16,12 +27,11 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
 export function when(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
+  const parts = Object.fromEntries(
+    clock.formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]),
+  );
+  const period = String(parts.dayPeriod ?? "").replace(/\./g, "").toUpperCase();
+  return `${parts.month} ${parts.day}, ${parts.year}, ${parts.hour}:${parts.minute} ${period}`;
 }
 
 export function elapsedLabel(iso: string, now: number): string {

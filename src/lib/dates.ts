@@ -1,3 +1,5 @@
+export const TRUCK_TIME_ZONE = "America/Denver";
+
 export function businessDate(timeZone: string, now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone,

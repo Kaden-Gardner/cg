@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { businessDate, TRUCK_TIME_ZONE } from "@/lib/dates";
 import { channelLabel } from "@/lib/channels";
 import { money } from "@/lib/format";
 import { formatMargin, formatRatio } from "@/lib/money";
@@ -27,7 +28,7 @@ type ReportShape = {
 };
 
 export function ReportsPanel({ manager }: { manager: boolean }) {
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => businessDate(TRUCK_TIME_ZONE).slice(0, 7));
   const [basis, setBasis] = useState<"net" | "gross">("net");
   const [report, setReport] = useState<ReportShape | null>(null);
   const [usage, setUsage] = useState<{ businessDate: string; name: string; unit: string; usedQty: number; wasteQty: number }[]>([]);
@@ -49,7 +50,7 @@ export function ReportsPanel({ manager }: { manager: boolean }) {
         <button type="button" className={`rounded-full px-4 py-2 text-sm font-bold ${basis === "net" ? "bg-gold text-navy" : "bg-white text-navy"}`} onClick={() => { setBasis("net"); void load("net"); }}>Net revenue</button>
         <button type="button" className={`rounded-full px-4 py-2 text-sm font-bold ${basis === "gross" ? "bg-gold text-navy" : "bg-white text-navy"}`} onClick={() => { setBasis("gross"); void load("gross"); }}>Gross sales</button>
         <a className="rounded-full bg-navy px-4 py-2 text-sm font-bold text-gold" href={`/api/staff/reports/pdf?month=${month}&basis=${basis}`}>Monthly PDF</a>
-        <a className="rounded-full bg-white px-4 py-2 text-sm font-bold text-navy" href={`/api/staff/reports/pdf?date=${new Date().toISOString().slice(0, 10)}&basis=${basis}`}>Today&apos;s PDF</a>
+        <a className="rounded-full bg-white px-4 py-2 text-sm font-bold text-navy" href={`/api/staff/reports/pdf?date=${businessDate(TRUCK_TIME_ZONE)}&basis=${basis}`}>Today&apos;s PDF</a>
       </div>
       {report && (
         <section className="deck-card p-5">
@@ -88,7 +89,7 @@ export function ReportsPanel({ manager }: { manager: boolean }) {
 
 function DeliveryAndExpenses({ onSaved }: { onSaved: () => void }) {
   const [channel, setChannel] = useState("DOORDASH");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => businessDate(TRUCK_TIME_ZONE));
   const [itemId, setItemId] = useState("commodore-burger");
   const [qty, setQty] = useState(1);
   const [orders, setOrders] = useState(1);

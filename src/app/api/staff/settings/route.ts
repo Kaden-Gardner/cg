@@ -1,3 +1,4 @@
+import { TRUCK_TIME_ZONE } from "@/lib/dates";
 import { assertWriteOrigin, json, readJson } from "@/lib/http";
 import { requireCrew, requireManager } from "@/lib/guard";
 import { prisma, dec } from "@/lib/prisma";
@@ -18,7 +19,7 @@ export async function GET() {
       salesTaxEnabled: Boolean(settings?.salesTaxEnabled),
       stockDeductOn: settings?.stockDeductOn ?? "COMPLETED",
       ratioBasis: settings?.ratioBasis ?? "NET",
-      timeZone: settings?.timeZone ?? "America/Chicago",
+      timeZone: settings?.timeZone ?? TRUCK_TIME_ZONE,
       doordashUrl: settings?.doordashUrl ?? "",
       uberEatsUrl: settings?.uberEatsUrl ?? "",
       grubhubUrl: settings?.grubhubUrl ?? "",
@@ -65,7 +66,7 @@ export async function PUT(req: Request) {
         salesTaxEnabled: settings.salesTaxEnabled === true || settings.salesTaxEnabled === "true",
         stockDeductOn: settings.stockDeductOn === "PREPARING" ? "PREPARING" : "COMPLETED",
         ratioBasis: settings.ratioBasis === "GROSS" ? "GROSS" : "NET",
-        timeZone: String(settings.timeZone || "America/Chicago").slice(0, 60),
+        timeZone: TRUCK_TIME_ZONE,
         doordashUrl: String(settings.doordashUrl ?? "").slice(0, 300),
         uberEatsUrl: String(settings.uberEatsUrl ?? "").slice(0, 300),
         grubhubUrl: String(settings.grubhubUrl ?? "").slice(0, 300),
